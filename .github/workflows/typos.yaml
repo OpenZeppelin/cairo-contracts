@@ -10,4 +10,4 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Check for typos
-        uses: crate-ci/typos@d43b6c087ac471e2ea7b8af622ff15f05c0c365b
+        uses: crate-ci/typos@530a344fe896d73d3051f14d9985d10463c95fba

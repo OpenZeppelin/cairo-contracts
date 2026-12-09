@@ -11,6 +11,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `ISocialRecovery` for Stark account recovery and `ISOCIAL_RECOVERY_ID` for SRC5 discovery (#1772)
+- `IOidcRecoveryVerifier` for Google ID token proofs and live registry epoch reads (#1772)
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces for
   quorum-based STARK-curve accounts (#1745)
 

@@ -4,7 +4,7 @@ pub use access::{accesscontrol, accesscontrol_default_admin_rules, ownable};
 
 // Account
 pub mod account;
-pub use account::{accounts, src9};
+pub use account::{accounts, social_recovery, src9};
 
 // Finance
 pub mod finance;

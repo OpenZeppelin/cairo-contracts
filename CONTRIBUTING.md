@@ -172,6 +172,8 @@ python3 scripts/generate_class_hashes.py
 
 The script builds the `openzeppelin_presets` release artifacts and prints the `CLASS_HASH_SCARB_VERSION` and `CLASS_HASHES` constants for every current preset. Copy them into the corresponding `content/contracts-cairo/<version>/utils/constants.js` file in the documentation repository and update the preset table when its entries change. Pass `--no-build` to reuse existing release artifacts.
 
+For `SocialAccountUpgradeable`, replace the development verifier address before publishing an enrollment class. Maintain the published enrollment class hashes per network as an append-only list so wallets can still derive addresses enrolled with older classes.
+
 ### Testing package API documentation
 
 Regenerate the testing package reference with `scarb doc -p openzeppelin_testing`. Its release

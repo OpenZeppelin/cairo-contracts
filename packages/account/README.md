@@ -190,6 +190,7 @@ unusable one cannot be undone.
 - [`IMultisigAccount`](../interfaces/src/account/accounts.cairo)
 - [`IMultisigDeployable`](../interfaces/src/account/accounts.cairo)
 - [`ISRC9_V2`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#ISRC9_V2)
+- [`ISocialRecovery`](../interfaces/src/account/social_recovery.cairo)
 
 ### Components
 
@@ -198,3 +199,104 @@ unusable one cannot be undone.
 - [`Falcon512AccountComponent`](src/falcon_512/account.cairo)
 - [`MultisigAccountComponent`](src/multisig_account/multisig_account.cairo)
 - [`SRC9Component`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#SRC9Component)
+- [`SocialRecoveryComponent`](src/extensions/social_recovery/social_recovery.cairo)
+
+### Social recovery
+
+`SocialRecoveryComponent` consumes a [V1 recovery proof fact](../oidc/README.md#wire-profile-v1) and
+a two-felt signature from the proposed Stark key. Anyone can submit `recover_owner` with those
+authorizations. First installation and zero-delay recovery install the key immediately. A delayed
+recovery replaces any unfinalized queued entry, even one past its `ready_at` or `expires_at`, and
+starts a fresh delay: `recover_owner` checks the proof against live state, so an existing entry
+never blocks a fresh proof. A replacement emits `SocialRecoveryCanceled` and then
+`SocialRecoveryQueued` in the same transaction; an owner cancellation emits `SocialRecoveryCanceled`
+alone. Anyone can call `finalize_recovery` with the queued key at any time from `ready_at` through
+`expires_at`, inclusive, while the generation and verifier epoch are current. Finalization needs no
+fresh proof or token.
+
+`recovery_state()` returns `(identity, generation, recovery_nonce, anchor_block)`.
+`pending_recovery()` returns `(new_key, ready_at, expires_at, epoch)`, with four zeros for an empty
+queue. Expired and revoked entries remain visible until cleared or replaced. Compare the entry with
+the block timestamp and the verifier's `revocation_epoch()` at the same block.
+
+An accepted `recover_owner`, `cancel_recovery()`, `retire_recovery()` and a host's class replacement
+each increase the recovery nonce by one. Each owner-key change (an immediate recovery, a
+finalization or a manual rotation) increases the generation by one. A finalization or a manual
+rotation leaves the nonce unchanged; an immediate recovery is an accepted `recover_owner`, so it
+increases both.
+All of them set the anchor block to the current block. `SocialRecoveryCanceled` is emitted whenever
+any of these clears a queued entry, except finalization, so a manual rotation can emit it while
+advancing only the generation. Do not infer the nonce from events: read the next nonce, generation
+and anchor block from `recovery_state()`. The revocation epoch belongs to the verifier's registry:
+proofs and queued entries made under an older epoch fail.
+
+The owner can send self-calls to `cancel_recovery` or `retire_recovery`. Cancellation clears the
+queue and invalidates outstanding proofs even when the queue is empty. The same owner key and
+generation stay installed. Retirement also clears the identity permanently under a compatible class.
+Manual key rotation uses the standard account ownership-acceptance signature, clears the queue and
+advances the generation. An unused SRC9 authorization signed by a displaced key may become
+executable again if that key is reinstalled and its caller, execution-window, nonce and signature
+checks still pass. See the [trust model](../oidc/README.md#trust-model) before enabling recovery.
+
+The wallet generates and keeps the new key itself, constructs the recovery nonce itself and accepts
+only OAuth responses bound to a sign-in it started. It never proves for a key or nonce supplied from
+outside: a dApp that supplied the key could also supply the acceptance signature and become the
+owner, immediately on a keyless account, while the token and pepper never leave the wallet.
+
+The owner key signs every request with full authority, including owner management. A wallet that
+signs requests for dApps, whether shared across dApps or run by a single integrator, must never sign
+a raw or opaque hash for a dApp. It must refuse dApp-originated invokes and SRC9 outside executions
+that call the account itself for `set_public_key`, `setPublicKey`, `cancel_recovery`,
+`retire_recovery` or `upgrade`, including nested calls and SNIP-12 typed data shaped as an SRC9
+message. Session keys are not part of this library yet; per-transaction signing works without them.
+
+#### Custom accounts
+
+- Compose `AccountComponent`, `SRC5Component` and `SocialRecoveryComponent`. In the constructor,
+  call `account.initializer(0)` and `social_recovery.initializer(identity)` once with a nonzero
+  identity. The latter registers `ISOCIAL_RECOVERY_ID` with SRC5. Use block numbers above zero for
+  activation because zero is the uninitialized anchor sentinel.
+- Embed `SocialRecoveryImpl`, `PublicKeyImpl` and `PublicKeyCamelImpl` from `SocialRecoveryComponent`.
+  Use the individual native account implementations for validation and execution. Keep the native
+  key setters, `AccountMixinImpl`, and direct calls to `AccountComponent::_set_public_key` out of
+  the host, so every owner change advances the generation and updates the freshness anchor. On
+  Scarb 2.21.0, embedding a native setter or getter impl next to the component's fails to compile
+  with a duplicate entry point; embedding it instead of the component's compiles, so this remains
+  a requirement on the host.
+- Implement `ImmutableConfig` with a qualified, fixed verifier. The configuration check rejects only
+  a zero verifier, a delay above `2^32` seconds, a finalization window of zero or above `2^32`
+  seconds and a maximum proof age below ten blocks. Those bounds are not deployment guidance: a
+  one-second window can fall between two blocks, and a ten-block proof age leaves a single eligible
+  inclusion height, so either can leave a user who lost their key unable to recover. Size both for
+  the target network's block cadence, proving time and submission latency before declaring the
+  class; the preset's seven-day window and 1,000-block proof age are the reference. Preserve the
+  eight `SocialRecovery_*` storage fields and their types in compatible classes.
+- Restrict owner management to owner-authorized self-calls. Bind any delegated authority to the
+  owner generation and prevent it from reaching owner management or class replacement, including
+  through self-calls. Route social storage writes through the component. Before every class
+  replacement, call `_invalidate_authorizations()` and emit `Upgraded` on success.
+
+#### Recovery errors
+
+| Error constant | Revert reason | Condition |
+| --- | --- | --- |
+| `RECOVERY_RETIRED` | `SocialRecovery: retired` | Zero identity at enrollment, or recovery or retirement after retirement |
+| `INVALID_NEW_KEY` | `SocialRecovery: invalid new key` | Proposed key is zero or equals the current key |
+| `NO_PROOF_FACTS` | `SocialRecovery: no proof facts` | Transaction proof-facts span is empty |
+| `MALFORMED_PROOF_FACTS` | `SocialRecovery: malformed facts` | Envelope decoding, trailing data or marker check failed |
+| `FACT_MISMATCH` | `SocialRecovery: fact mismatch` | No message hash matches the current state, arguments and live epoch |
+| `TOKEN_EXPIRED` | `SocialRecovery: token expired` | Block time is at or after `valid_until` |
+| `PROOF_TOO_OLD` | `SocialRecovery: proof too old` | Proof base block is in the future or exceeds the configured age |
+| `INVALID_ACCEPTANCE` | `SocialRecovery: bad acceptance` | Proposed key or recovery acceptance signature failed validation |
+| `NO_PENDING_RECOVERY` | `SocialRecovery: nothing pending` | Queue is empty or holds a different key |
+| `RECOVERY_NOT_READY` | `SocialRecovery: not ready` | Block time precedes `ready_at` |
+| `RECOVERY_EXPIRED` | `SocialRecovery: expired` | Block time is after `expires_at` |
+| `REVOKED_SINCE_QUEUED` | `SocialRecovery: revoked` | Live verifier epoch differs from the queued epoch |
+| `STALE_PENDING_RECOVERY` | `SocialRecovery: stale pending` | Live owner generation differs from the queued generation |
+| `ANCHOR_NOT_AVAILABLE` | `SocialRecovery: anchor missing` | Stored anchor block hash is unavailable or zero |
+| `INVALID_CONFIG` | `SocialRecovery: invalid config` | Immutable configuration violates the enrollment bounds |
+
+Owner actions can also revert with `Account: unauthorized`. Manual rotation uses
+`Account: invalid signature` for a failed ownership-acceptance check. Epoch read failures and
+checked arithmetic overflows revert the operation. See the [verifier errors](../oidc/README.md#errors)
+for failures while proving.

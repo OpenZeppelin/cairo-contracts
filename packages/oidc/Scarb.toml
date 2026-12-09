@@ -1,0 +1,48 @@
+[package]
+name = "openzeppelin_oidc"
+readme = "README.md"
+keywords = [
+    "openzeppelin",
+    "starknet",
+    "contracts",
+    "oidc",
+    "recovery"
+]
+version.workspace = true
+edition.workspace = true
+cairo-version.workspace = true
+authors.workspace = true
+description.workspace = true
+documentation.workspace = true
+repository.workspace = true
+license-file.workspace = true
+
+[tool]
+fmt.workspace = true
+scarb.workspace = true
+
+[dependencies]
+starknet.workspace = true
+garaga = "=1.1.0"
+openzeppelin_interfaces = { version = "2.2.0", path = "../interfaces" }
+
+[dev-dependencies]
+assert_macros.workspace = true
+snforge_std.workspace = true
+openzeppelin_presets = { path = "../presets" }
+openzeppelin_testing = { path = "../testing" }
+
+[features]
+fuzzing = []
+
+[lib]
+
+[[target.starknet-contract]]
+sierra = true
+casm = false
+
+[[test]]
+name = "openzeppelin_oidc_unittest"
+build-external-contracts = [
+    "openzeppelin_presets::social_account::SocialAccountUpgradeable",
+]

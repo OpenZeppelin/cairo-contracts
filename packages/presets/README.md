@@ -18,4 +18,31 @@ For contract customization and combination of modules you can use
 - [`Falcon512ShakeAccountUpgradeable`](src/falcon_512_shake_account.cairo)
 - [`Falcon512ShakeDirectAccountUpgradeable`](src/falcon_512_shake_direct_account.cairo)
 - [`MultisigAccountUpgradeable`](src/multisig_account.cairo)
+- [`SocialAccountUpgradeable`](src/social_account.cairo)
 - [`UniversalDeployer`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/udc#UniversalDeployer)
+
+### Social account
+
+`SocialAccountUpgradeable` combines Stark-curve signing, SRC9 v2 outside execution and owner
+recovery. The canonical address is the wallet's rule: a UDC deployment with the identity as the
+salt and sole constructor argument and `not_from_zero = false`. The contracts do not enforce the
+salt. Derive and check the canonical address under every published enrollment class, including
+classes retired from new enrollment, and reuse an existing enrollment when one is found. Deploy
+under the single currently active class only for a new enrollment. The enrollment class hash is
+part of the address derivation. The preset starts with key zero and has no `__validate_deploy__`
+entry point. Native transaction and SRC9 validation require an installed key.
+
+A payer the wallet chooses can deploy and call `recover_owner` in one invoke carrying the SNIP-36
+proof and its facts. The first key installs immediately. Later recoveries wait 48 hours and can be
+finalized during the following seven days, including both endpoints. The proof base block can be at
+most 1,000 blocks old at submission. The delay protects only this queued path. Monitor
+`SocialRecoveryQueued` with an alert the signing origin does not control, so an owner with a copy of
+the key outside that origin can cancel an unexpected recovery before it finalizes.
+
+The owner can upgrade through an authorized self-call. The preset clears the queue, advances
+the recovery nonce and updates the anchor before replacing its class. A zero class hash reverts
+with `Class hash cannot be zero`. Upgrade to compatible classes that preserve the signer and
+recovery storage and enforce the same host requirements.
+The preset exposes [`SocialAccountUpgradeableABI`](src/interfaces/social_account.cairo), including
+`ISocialRecovery`. See the [recovery component](../account/README.md#social-recovery),
+[trust model](../oidc/README.md#trust-model) and [release gate](../../RELEASING.md#social-login-deployments).

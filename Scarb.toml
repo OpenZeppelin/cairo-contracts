@@ -9,6 +9,7 @@ members = [
     "packages/introspection",
     "packages/macros",
     "packages/merkle_tree",
+    "packages/oidc",
     "packages/presets",
     "packages/security",
     "packages/token",

@@ -10,5 +10,6 @@ pub mod math;
 pub mod mocks;
 pub mod multisig_account;
 pub mod ownable;
+pub mod social_recovery;
 pub mod upgrades;
 pub mod vesting;

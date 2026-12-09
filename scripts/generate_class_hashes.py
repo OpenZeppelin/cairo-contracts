@@ -18,8 +18,11 @@ PRESET_ORDER = [
     "ERC721Upgradeable",
     "ERC1155Upgradeable",
     "EthAccountUpgradeable",
+    "Falcon512ShakeAccountUpgradeable",
+    "Falcon512ShakeDirectAccountUpgradeable",
     "MetaTransactionV0",
     "MultisigAccountUpgradeable",
+    "SocialAccountUpgradeable",
     "UniversalDeployer",
     "VestingWallet",
 ]

@@ -21,6 +21,8 @@ List of interfaces, ABI traits and dispatchers.
 - `IFeltArrayPublicKeyCamel`
 - `IPublicKey`
 - `IPublicKeyCamel`
+- [`ISocialRecovery`](src/account/social_recovery.cairo) and its `ISOCIAL_RECOVERY_ID` for SRC5 discovery
+- [`IOidcRecoveryVerifier`](src/account/social_recovery.cairo) for recovery-token verification and live epoch reads
 - `IMultisigAccount`
 - `IMultisigDeployable`
 - `IEthDeployable`

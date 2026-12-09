@@ -17,6 +17,7 @@ pub mod nonces;
 pub mod observer;
 pub mod security;
 pub mod simple;
+pub mod social_recovery;
 pub mod src5;
 pub mod src9;
 pub mod timelock;

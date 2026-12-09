@@ -2,6 +2,21 @@
 version = 1
 
 [[package]]
+name = "corelib_imports"
+version = "0.1.4"
+source = "registry+https://scarbs.xyz/"
+checksum = "sha256:3e0869ebb2ae7524a689a70d8fd6226faf228e24a63342a587d0391ae77b849b"
+
+[[package]]
+name = "garaga"
+version = "1.1.0"
+source = "registry+https://scarbs.xyz/"
+checksum = "sha256:f81d52cba1bcf3458d4bec13b1f917aba38e98adacf69627cd0f64d2defc3ed9"
+dependencies = [
+ "corelib_imports",
+]
+
+[[package]]
 name = "openzeppelin"
 version = "4.0.1"
 dependencies = [
@@ -103,6 +118,17 @@ version = "4.0.1"
 name = "openzeppelin_merkle_tree"
 version = "4.0.1"
 dependencies = [
+ "openzeppelin_testing",
+ "snforge_std",
+]
+
+[[package]]
+name = "openzeppelin_oidc"
+version = "4.0.1"
+dependencies = [
+ "garaga",
+ "openzeppelin_interfaces",
+ "openzeppelin_presets",
  "openzeppelin_testing",
  "snforge_std",
 ]

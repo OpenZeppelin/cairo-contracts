@@ -2,3 +2,9 @@
 extend-ignore-identifiers-re = [
     "e288874ba",
 ]
+
+[default.extend-words]
+# Deliberately malformed JSON literals in the OIDC parser tests.
+fals = "fals"
+nulll = "nulll"
+tru = "tru"

@@ -54,9 +54,9 @@ pub(crate) fn decode_segment(encoded: @ByteArray, decoded_limit: usize) -> Span<
 }
 
 /// Returns the bytes of the input `ByteArray`, read word by word from its serialization.
-pub(crate) fn to_bytes(ba: @ByteArray) -> Span<u8> {
+pub(crate) fn to_bytes(input: @ByteArray) -> Span<u8> {
     let mut words: Array<felt252> = array![];
-    ba.serialize(ref words);
+    input.serialize(ref words);
     let mut words = words.span();
     let full_words: usize = (*words.pop_front().unwrap()).try_into().unwrap();
     let mut out: Array<u8> = array![];

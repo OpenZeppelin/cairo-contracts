@@ -12,12 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `SocialRecoveryComponent` for proof-authorized first owner installation, delayed recovery,
-  owner cancellation and permanent retirement (#1772)
+  owner cancellation and permanent retirement (#1795)
 - `SocialAccountUpgradeable` preset with social recovery, SRC9 and class upgrades, and
-  `SocialAccountUpgradeableABI` (#1772)
-- `ISocialRecovery`, `ISOCIAL_RECOVERY_ID`, and `IOidcRecoveryVerifier` (#1772)
+  `SocialAccountUpgradeableABI` (#1795)
+- `ISocialRecovery`, `ISOCIAL_RECOVERY_ID`, and `IOidcRecoveryVerifier` (#1795)
 - `openzeppelin_oidc` package with `OidcRecoveryVerifier`, `ProverExecutor`, `IProverExecutor`,
-  and `IJwkRegistryReader` for SNIP-36 Google ID token recovery proofs (#1772)
+  and `IJwkRegistryReader` for SNIP-36 Google ID token recovery proofs (#1795)
 - `Falcon512AccountComponent`, `Falcon512SignatureVerifier`, `Falcon512ShakeVerifier`, and
   `Falcon512ShakeDirectVerifier` for Falcon-512 account validation (#1730, #1759, #1784)
 - `Falcon512ShakeAccountUpgradeable` and `Falcon512ShakeDirectAccountUpgradeable` presets with

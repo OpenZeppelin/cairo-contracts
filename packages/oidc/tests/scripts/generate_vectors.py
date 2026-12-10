@@ -1,13 +1,13 @@
 # SPDX-License-Identifier: MIT
-"""Regenerate the public test-only RSA witnesses and V1 wire vectors with Python and cryptography."""
+"""Generate the public test-only RSA witnesses and V1 wire vectors.
+
+Uses only the Python 3 standard library. Writes every fixture to `../vectors`, deterministically,
+and deletes any `.txt` file there that it no longer produces."""
 import base64
 import hashlib
 import json
 import math
 from pathlib import Path
-
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import padding, rsa
 
 OUT = Path(__file__).resolve().parents[1] / "vectors"
 # Public fixture factors from one locally generated RSA-2048 key; never use this key for signing.
@@ -21,10 +21,17 @@ Q = int(
     "2aed650075147522604c6d18a675f0a3fc82e1e0088203dba6cd1ef8abc2f0c294"
     "cb4c7fe4c97fedcba7adf328d3ce6afd0a83d7ef3f5258a2097b8494f839cf2dae"
     "df880a3621784f0a0f0c78f865c031cf89412920d6357b155e2ea4a943355", 16)
-N = P * Q
-D = pow(65537, -1, (P - 1) * (Q - 1))
-KEY = rsa.RSAPrivateNumbers(P, Q, D, D % (P - 1), D % (Q - 1), pow(Q, -1, P),
-                            rsa.RSAPublicNumbers(65537, N)).private_key()
+E = 65537
+
+
+def private_key(p, q):
+    """`(n, p, q, d mod p - 1, d mod q - 1, q^-1 mod p)` with `d = E^-1 mod lcm(p - 1, q - 1)`."""
+    d = pow(E, -1, math.lcm(p - 1, q - 1))
+    return p * q, p, q, d % (p - 1), d % (q - 1), pow(q, -1, p)
+
+
+KEY = private_key(P, Q)
+N = KEY[0]
 FIELD = 2**251 + 17 * 2**192 + 1
 ISS = "https://accounts.google.com"
 CHAIN, ACCOUNT, PEPPER, VERIFIER, EPOCH = 83, 123, 17, 876, 37
@@ -126,13 +133,10 @@ def test_prime(label, top):
     return candidate
 
 
-def lcm(a, b):
-    return a * b // math.gcd(a, b)
-
-
 def segment(obj):
-    # Non-ASCII text is written as raw UTF-8, as issuers do, not as `\u` escapes.
-    text = json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
+    # Non-ASCII text is written as raw UTF-8, as issuers do, not as `\u` escapes. A string is
+    # taken as the JSON text itself.
+    text = obj if isinstance(obj, str) else json.dumps(obj, separators=(",", ":"), ensure_ascii=False)
     return base64.urlsafe_b64encode(text.encode()).rstrip(b"=")
 
 
@@ -141,17 +145,18 @@ def limbs(value):
     return [(value >> (96*i)) % 2**96 for i in range(24)]
 
 
+EMITTED = set()
+
+
 def emit(name, words):
+    EMITTED.add(f"{name}.txt")
     (OUT / f"{name}.txt").write_text("".join(f"{word:#x}\n" for word in words))
 
 
 # Second test-only key, bound to kid "second-key" by the registry fixture, with public factors.
 OTHER_P, OTHER_Q = test_prime("oz-oidc second-key p", 0b11), test_prime("oz-oidc second-key q", 0b11)
-OTHER_N = OTHER_P * OTHER_Q
-OTHER_KEY = rsa.RSAPrivateNumbers(
-    OTHER_P, OTHER_Q, pow(65537, -1, (OTHER_P - 1) * (OTHER_Q - 1)),
-    pow(65537, -1, OTHER_P - 1), pow(65537, -1, OTHER_Q - 1), pow(OTHER_Q, -1, OTHER_P),
-    rsa.RSAPublicNumbers(65537, OTHER_N)).private_key()
+OTHER_KEY = private_key(OTHER_P, OTHER_Q)
+OTHER_N = OTHER_KEY[0]
 
 def rsa_hint(s, block, n):
     """Garaga RSA2048SignatureWithHint words: s, the expected block, then 16 squarings and one
@@ -166,9 +171,25 @@ def rsa_hint(s, block, n):
 
 
 def pkcs1_block(signed):
+    """The 256-byte EMSA-PKCS1-v1_5 SHA-256 encoding of `signed`, as an integer."""
     return felt(b"\x00\x01" + b"\xff"*202 + b"\x00"
                 + bytes.fromhex("3031300d060960864801650304020105000420")
                 + hashlib.sha256(signed).digest())
+
+
+def rsa_root(key, block):
+    """`block^d mod n` for a `private_key`, by the Chinese remainder theorem, checked against the
+    public exponent."""
+    n, p, q, dp, dq, q_inv = key
+    sp, sq = pow(block, dp, p), pow(block, dq, q)
+    s = sq + q * (q_inv * (sp - sq) % p)
+    assert pow(s, E, n) == block
+    return s
+
+
+def sign(key, signed):
+    """RS256 (RSASSA-PKCS1-v1_5 with SHA-256) signature of `signed` under `key`, as an integer."""
+    return rsa_root(key, pkcs1_block(signed))
 
 
 def initial_payload():
@@ -186,14 +207,26 @@ def padded(obj, length):
     return obj
 
 
+def literals(prefix, name, suffix, length):
+    """`prefix`, then members or elements `name` + `null` separated by commas, then `suffix`, as
+    many as fit in exactly `length` bytes, with the last few widened to `false` to fill the rest."""
+    item = name + "null"
+    count = (length - len(prefix) - len(suffix) + 1) // (len(item) + 1)
+    widened = length - len(prefix) - len(suffix) - (count * (len(item) + 1) - 1)
+    assert 0 <= widened <= count
+    items = [item] * (count - widened) + [name + "false"] * widened
+    text = prefix + ",".join(items) + suffix
+    assert len(text) == length
+    json.loads(text)
+    return text
+
+
 def signed_token(name, header_obj, payload_obj, key=None):
     """Emits a token fixture signed with `key` (the main test key by default)."""
     key = key or KEY
     header, body = segment(header_obj), segment(payload_obj)
     signed = header + b"." + body
-    signature = key.sign(signed, padding.PKCS1v15(), hashes.SHA256())
-    n = key.public_key().public_numbers().n
-    hint = rsa_hint(felt(signature), pkcs1_block(signed), n)
+    hint = rsa_hint(sign(key, signed), pkcs1_block(signed), key[0])
     emit(name, [*byte_array(header), *byte_array(body), len(hint), *hint])
 
 
@@ -204,9 +237,9 @@ def consistent_witness(name, modulus_bits_top, label, block, even=False):
     verifier's modulus shape checks can reject the witness."""
     p, q = test_prime(label + " p", modulus_bits_top), test_prime(label + " q", modulus_bits_top)
     n = p * q * (2 if even else 1)
-    d = pow(65537, -1, lcm(p - 1, q - 1))
+    d = pow(E, -1, math.lcm(p - 1, q - 1))
     s = pow(block, d, n)
-    assert pow(s, 65537, n) == block
+    assert pow(s, E, n) == block
     emit(name, limbs(n))
     emit(name + "_witness", rsa_hint(s, block, n))
     return n
@@ -222,11 +255,12 @@ def vector(name, anchor, reverse=False, corrupt_padding=False, account=ACCOUNT, 
     payload = dict(iss=ISS if anchor == 0 else "accounts.google.com", sub="123", aud="a"*31,
                    iat=1700, exp=3601, nonce=hex(nonce), nbf=1700, azp="mobile", seq=0)
     header = segment(dict(alg="RS256", kid="test-key"))
-    # Find a real 256-byte signature whose first octet is zero. Keep the same underlying claims
-    # (including seq) for the reordered vector, which signs a different JSON serialization.
+    # Find a signature below 2^2040, whose 256-byte encoding starts with a zero octet. Keep the
+    # same underlying claims (including seq) for the reordered vector, which signs a different
+    # JSON serialization.
     while True:
         original = header + b"." + segment(payload)
-        if KEY.sign(original, padding.PKCS1v15(), hashes.SHA256())[0] == 0:
+        if sign(KEY, original) < 2**2040:
             break
         payload["seq"] += 1
     if name == "leading_zero_nonce":
@@ -255,26 +289,22 @@ def vector(name, anchor, reverse=False, corrupt_padding=False, account=ACCOUNT, 
         text = text.replace('"NUMBERS"', "[1E2,1E+2,1E-2,1e2,1e+2,1e-2,-0,0.5,-1.25E-3]")
         body = base64.urlsafe_b64encode(text.encode()).rstrip(b"=")
     signed = header + b"." + body
-    signature = KEY.sign(signed, padding.PKCS1v15(), hashes.SHA256())
-    KEY.public_key().verify(signature, signed, padding.PKCS1v15(), hashes.SHA256())
-    block = bytearray(b"\x00\x01" + b"\xff"*202 + b"\x00"
-                      + bytes.fromhex("3031300d060960864801650304020105000420")
-                      + hashlib.sha256(signed).digest())
-    assert len(signature) == len(block) == 256 and pow(felt(signature), 65537, N) == felt(block)
+    s, block = sign(KEY, signed), pkcs1_block(signed)
     if corrupt_padding:
-        block[127] = 0xfe
-        signature = pow(felt(block), D, N).to_bytes(256, "big")
-    s = felt(signature)
-    hint = rsa_hint(s, felt(block), N)
+        # Byte 127 of the block, inside the 0xff padding, becomes 0xfe.
+        block -= 1 << (8 * (255 - 127))
+        s = rsa_root(KEY, block)
+    hint = rsa_hint(s, block, N)
     emit(name, [*byte_array(header), *byte_array(body), len(hint), *hint])
     message = [felt(b"OZ_OIDC_REC_V1"), CHAIN, account, identity, *transition[2:], 3600, EPOCH]
     assert len(message) == 11
     if name in ("initial", "anchored", "enrollment", "recovery"):
         emit(name + "_wire", [nonce, verifier, 0, len(message), *message, poseidon([verifier, 0, 11, *message])])
-    return s, felt(block)
+    return s, block
 
 
 if __name__ == "__main__":
+    OUT.mkdir(exist_ok=True)
     emit("modulus", limbs(N))
     emit("other_modulus", limbs(OTHER_N))
     for name in ("leading_zero_nonce", "pepper_nonce", "unused_claim", "same_bucket",
@@ -298,13 +328,18 @@ if __name__ == "__main__":
     assert short % 2 == 1 and short.bit_length() == 2047
     # The same claims as `initial`, signed by the second key under its own identifier.
     signed_token("second_key", dict(alg="RS256", kid="second-key"), initial_payload(), OTHER_KEY)
-    # Segments at and one byte over the verifier's decoded bounds, signed by the test key.
+    # Segments at and one byte over the verifier's decoded bounds, signed by the test key. The
+    # token at the bounds is the most expensive accepted construction found, proving the `initial`
+    # message: the header repeats the member `"":null`, and the payload holds only the required
+    # claims and an array of `null`, the literal whose skipping costs the most per byte.
     header = dict(alg="RS256", kid="test-key")
-    signed_token("signed_header_512_payload_4096", padded(header, 512),
-                 padded(initial_payload(), 4096))
+    required = {k: v for k, v in initial_payload().items() if k not in ("azp", "nbf")}
+    signed_token("signed_header_512_payload_2048",
+                 literals(json.dumps(header, separators=(",", ":"))[:-1] + ",", '"":', "}", 512),
+                 literals(json.dumps(required, separators=(",", ":"))[:-1] + ',"o":[', "", "]}", 2048))
     signed_token("signed_header_513", padded(header, 513), initial_payload())
-    signed_token("signed_payload_4097", header, padded(initial_payload(), 4097))
-    for label, budget in (("header", 512), ("payload", 4096)):
+    signed_token("signed_payload_2049", header, padded(initial_payload(), 2049))
+    for label, budget in (("header", 512), ("payload", 2048)):
         for length in (budget, budget + 1):
             obj = (dict(alg="RS256", kid="test-key") if label == "header" else
                    dict(iss=ISS, aud="a", sub="s", nonce="0x1", iat=0, exp=1))
@@ -317,3 +352,7 @@ if __name__ == "__main__":
         poseidon([*byte_array(ISS.encode()), *byte_array(aud), *byte_array(sub), pepper])
         for aud, sub, pepper in ((b"b"*31, b"123", 17), (b"a"*31, b"321", 17), (b"a"*31, b"123", 18))
     ])
+    # Remove fixtures that this script no longer produces.
+    for stale in OUT.glob("*.txt"):
+        if stale.name not in EMITTED:
+            stale.unlink()

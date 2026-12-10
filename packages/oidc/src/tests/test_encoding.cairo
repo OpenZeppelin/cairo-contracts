@@ -111,7 +111,7 @@ fn test_utf8_scalar_boundaries() {
 #[test]
 fn test_encoded_header_and_payload_at_limit() {
     assert_eq!(parse_header(decode_segment(@encoded("header_512"), 512)), "test-key");
-    assert_eq!(parse_payload(decode_segment(@encoded("payload_4096"), 4096)).sub, "s");
+    assert_eq!(parse_payload(decode_segment(@encoded("payload_2048"), 2048)).sub, "s");
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn test_header_over_limit() {
 #[test]
 #[should_panic(expected: 'BOUND_EXCEEDED')]
 fn test_payload_over_limit() {
-    decode_segment(@encoded("payload_4097"), 4096);
+    decode_segment(@encoded("payload_2049"), 2048);
 }
 
 #[test]

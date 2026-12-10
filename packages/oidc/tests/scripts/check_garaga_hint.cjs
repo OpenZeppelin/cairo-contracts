@@ -42,7 +42,7 @@ function readByteArray(words) {
         ...["initial", "reordered", "anchored", "leading_zero_nonce", "pepper_nonce",
             "unused_claim", "same_bucket", "utf8_display_name", "number_forms",
             "enrollment", "recovery",
-            "signed_header_512_payload_4096", "signed_header_513", "signed_payload_4097"]
+            "signed_header_512_payload_2048", "signed_header_513", "signed_payload_2049"]
             .map(name => [name, main]),
         ["second_key", second],
     ];

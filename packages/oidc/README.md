@@ -16,12 +16,12 @@ from `openzeppelin_interfaces` and settle proof facts without a Garaga dependenc
   V3, nonempty resource bounds, zero prices and zero tip. Execution requires caller address zero.
   Anyone can send through it. It does not check resource amounts. The virtual OS starts validation
   and execution with the L2 gas amount as their budget and caps them at 100 million and 1.11 billion
-  Sierra gas, so the wallet sets the L2 gas amount to cover both. In the tests, execution used about
-  130 million gas for a typical token and about 1.08 billion for one fixture with a 512-byte
-  header and a 4096-byte payload. Cost depends on the token's structure as well as its size, and
-  the byte bounds do not guarantee that a token fits the execution cap: a 4096-byte payload made
-  of many small members or array elements exceeds it and cannot be proved. Tokens of the size
-  Google issues stay far below the cap.
+  Sierra gas, so the wallet sets the L2 gas amount to cover both. Execution cost grows linearly
+  with the token's size. In the tests, execution used about 12% of the execution cap for a typical
+  token, 57% for a 512-byte header with a 2048-byte payload padded with one string, and 66% for
+  the most expensive accepted token found at those bounds: a header that repeats the member
+  `"":null` and a payload holding the required claims and an array of `null`. The tests assert
+  that every proof stays within 80% of the cap.
 - `registry::IJwkRegistryReader` is the read-only interface of the external issuer-key registry:
   `get_key(iss, kid) -> RSA2048PublicKey` and `revocation_count() -> u64`. The registry itself is
   deployed and governed outside this library.
@@ -33,7 +33,8 @@ Both contracts have no storage, no constructor arguments, no owner and no upgrad
 > submission, simulation or fee estimation: that discloses both directly. The first SNIP-36 proof
 > mode has no zero-knowledge guarantee, so treat every recipient of the proof as potentially able
 > to learn the token and pepper. That includes the payer, relayer and RPC the wallet chooses, and
-> the gateway, mempool peers and consensus nodes the transaction propagates to. The proof facts and
+> the gateway, mempool peers and consensus nodes the transaction propagates to. With the `email`
+> scope, the token, and so the witness, also carries the user's e-mail address. The proof facts and
 > the settled account state reveal neither.
 
 ### Trust model
@@ -170,10 +171,12 @@ proof facts to the payer's settlement invoke.
 ### Token profile
 
 - Both segments are canonical unpadded base64url, the header at most 512 decoded bytes and the
-  payload at most 4096, and decode to valid UTF-8 (RFC 3629).
-- Each is one compact JSON object (no whitespace between tokens, no trailing bytes) with unique,
-  unescaped member names. Every member is valid JSON; skipped members may nest objects and arrays
-  to depth 4 (the top-level object is depth 0). Claims are read only from the top-level object.
+  payload at most 2048, and decode to valid UTF-8 (RFC 3629).
+- Each is one compact JSON object (no whitespace between tokens, no trailing bytes) with
+  unescaped member names. Claims are read only from the top-level object, and each claim the
+  verifier reads appears there at most once. Every other member is skipped as validated JSON and
+  may repeat a name; skipped members may nest objects and arrays to depth 4 (the top-level object
+  is depth 0). Objects and arrays have no member or element limit beyond the segment size.
 - Header: `alg` is `RS256`, `kid` is a 1 to 128 byte unescaped string, `crit` is rejected and no
   value is nested.
 - Payload requires `iss`, `aud`, `sub`, `nonce`, `exp` and `iat`. The issuer is
@@ -185,6 +188,13 @@ proof facts to the payer's settlement invoke.
   project can obtain tokens it accepts (see the trust model).
 - The modulus is odd and exactly 2048 bits, and the exponent is 65537.
 
+The verifier uses `iss`, `aud`, `sub`, `nonce`, `exp` and `iat`, and optionally `azp` and `nbf`.
+Google's OpenID Connect guide requires the scope to begin with `openid` and include `profile`,
+`email` or both. Request `openid email` for the recovery sign-in and do not request `profile`:
+`profile` adds name and picture claims, for which Google's pages state no length limit, and a
+payload over 2048 bytes fails with `BOUND_EXCEEDED`. Google documents `sub` as at most 255 ASCII
+characters.
+
 ### Errors
 
 | Error | Cause |
@@ -193,8 +203,8 @@ proof facts to the payer's settlement invoke.
 | `BOUND_EXCEEDED` | A segment, `kid`, `aud`, `sub` or the nesting depth exceeds its bound |
 | `B64_BAD_LENGTH`, `B64_BAD_CHAR` | Segment length, unused bits or alphabet not canonical base64url |
 | `BAD_UTF8` | Decoded segment is not valid UTF-8 |
-| `BAD_HEADER` | Malformed header, wrong `alg`, empty or missing `kid`, or a `crit` member |
-| `BAD_PAYLOAD` | Malformed payload JSON, duplicate member, invalid claim encoding or `iat >= exp` |
+| `BAD_HEADER` | Malformed header, wrong `alg`, empty, missing or repeated `kid`, repeated `alg`, or a `crit` member |
+| `BAD_PAYLOAD` | Malformed payload JSON, a repeated `iss`, `aud`, `sub`, `nonce`, `exp`, `iat`, `nbf` or `azp`, invalid claim encoding or `iat >= exp` |
 | `NOT_FLAT` | Nested header value or nested consumed payload claim |
 | `MISSING_CLAIM` | A required claim is absent |
 | `UNKNOWN_ISSUER` | `iss` is not one of the two Google spellings |
@@ -229,9 +239,20 @@ and both executor entry points use only `range_check`.
 The tests under `src/tests` deploy the real executor, verifier and a registry fixture at the
 pinned addresses, and run end-to-end first installation and delayed recovery on the real social
 account preset.
-The fixtures in `tests/vectors` are generated by `tests/scripts/generate_vectors.py` (Python 3
-with `cryptography`) from a public test-only RSA key. The generator is deterministic: CI reruns
-it and fails on any difference. Two scripts cross-check them:
+
+The test vectors in `tests/vectors` are not committed. Generate them before running the tests:
+
+```sh
+python3 tests/scripts/generate_vectors.py
+```
+
+The generator uses only the Python 3 standard library and derives every vector from public
+test-only RSA keys. It is deterministic, and CI runs it before the tests. Without the vectors,
+every test that loads one fails with `"No such file or directory (os error 2)"`, shown as the
+actual panic data in tests that expect a panic; run the command above. Nothing pins the vectors
+except the tests themselves, which prove every signed token through the verifier and compare the
+wire vectors with hashes computed in Cairo. Two scripts, run by hand after generating, cross-check
+the vectors against independent implementations:
 
 ```sh
 NODE_PATH=<node_modules with @scure/starknet> node tests/scripts/check_wire.cjs

@@ -1,18 +1,27 @@
 # OIDC test vectors
 
-Generated files. Do not edit them by hand.
-
-`../scripts/generate_vectors.py` writes every `.txt` file in this directory from a public,
-test-only RSA key: the signed tokens, their 864-felt RSA witnesses and the V1 wire vectors that
-the tests under `src/tests` load by name. Each file holds one felt per line, which is the format
-`snforge_std::fs::read_txt` reads, so the files carry no header of their own.
-
-The generator is deterministic. CI reruns it and fails on any difference, so review a change to
-these files by reviewing the generator. To regenerate:
+The `.txt` files in this directory are generated, not committed. Generate them before running the
+OIDC tests:
 
 ```sh
 python3 packages/oidc/tests/scripts/generate_vectors.py
 ```
 
-The script needs Python 3 with `cryptography`. See the package README for the two scripts that
-cross-check the vectors against independent implementations.
+Without them, every test that loads a vector fails with `"No such file or directory (os error 2)"`,
+which tests that expect a panic report as their actual panic data.
+
+The script uses only the Python 3 standard library. It derives every fixture from public,
+test-only RSA keys and fixed inputs: the signed tokens, their 864-felt RSA witnesses, the moduli
+and the V1 wire vectors that the tests under `src/tests` load by name. It is deterministic and
+idempotent, and it deletes any `.txt` file here that it no longer produces.
+
+Each file holds one felt per line as `0x`-prefixed lowercase hex, the format
+`snforge_std::fs::read_txt` reads, so the files carry no header of their own. A token file is the
+Cairo serialization of the header and payload segments as `ByteArray`s followed by the
+length-prefixed witness. A wire file holds the nonce, the message sender, recipient and payload
+length, the 11 payload words and the expected fact.
+
+Nothing pins the files except the tests themselves: they prove every signed token through the
+verifier and compare the wire vectors with hashes computed independently in Cairo. The two
+cross-check scripts in `../scripts` read the generated files and are run by hand (see the package
+README).

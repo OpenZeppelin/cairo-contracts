@@ -254,7 +254,9 @@ message. Session keys are not part of this library yet; per-transaction signing 
 
 - Compose `AccountComponent`, `SRC5Component` and `SocialRecoveryComponent`. In the constructor,
   call `account.initializer(0)` and `social_recovery.initializer(identity)` once with a nonzero
-  identity. The latter registers `ISOCIAL_RECOVERY_ID` with SRC5. Use block numbers above zero for
+  identity. The latter registers `ISOCIAL_RECOVERY_ID` with SRC5 and reverts with
+  `SocialRecovery: initialized` once an identity was enrolled or retired or the owner generation
+  or recovery nonce advanced. Use block numbers above zero for
   activation because zero is the uninitialized anchor sentinel.
 - Embed `SocialRecoveryImpl`, `PublicKeyImpl` and `PublicKeyCamelImpl` from `SocialRecoveryComponent`.
   Use the individual native account implementations for validation and execution. Keep the native
@@ -295,6 +297,7 @@ message. Session keys are not part of this library yet; per-transaction signing 
 | `STALE_PENDING_RECOVERY` | `SocialRecovery: stale pending` | Live owner generation differs from the queued generation |
 | `ANCHOR_NOT_AVAILABLE` | `SocialRecovery: anchor missing` | Stored anchor block hash is unavailable or zero |
 | `INVALID_CONFIG` | `SocialRecovery: invalid config` | Immutable configuration violates the enrollment bounds |
+| `ALREADY_INITIALIZED` | `SocialRecovery: initialized` | Initializer called after enrollment, retirement, a key rotation or a recovery nonce advance |
 
 Owner actions can also revert with `Account: unauthorized`. Manual rotation uses
 `Account: invalid signature` for a failed ownership-acceptance check. Epoch read failures and

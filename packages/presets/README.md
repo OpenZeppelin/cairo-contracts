@@ -42,7 +42,11 @@ the key outside that origin can cancel an unexpected recovery before it finalize
 The owner can upgrade through an authorized self-call. The preset clears the queue, advances
 the recovery nonce and updates the anchor before replacing its class. A zero class hash reverts
 with `Class hash cannot be zero`. Upgrade to compatible classes that preserve the signer and
-recovery storage and enforce the same host requirements.
+recovery storage and enforce the same host requirements. The class enrolls only at deployment: an
+account upgraded into it from another class keeps identity zero, so `recover_owner` fails with
+`SocialRecovery: retired` and `ISocialRecovery` is not registered, and it signs only with a key
+the previous class left in `Account_public_key`, which `EthAccountUpgradeable` does not use. Do
+not upgrade another account class into `SocialAccountUpgradeable`.
 The preset exposes [`SocialAccountUpgradeableABI`](src/interfaces/social_account.cairo), including
 `ISocialRecovery`. See the [recovery component](../account/README.md#social-recovery),
 [trust model](../oidc/README.md#trust-model) and [release gate](../../RELEASING.md#social-login-deployments).

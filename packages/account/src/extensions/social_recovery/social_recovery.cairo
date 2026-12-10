@@ -6,7 +6,8 @@
 ///
 /// Installs an account's first owner and authorizes subsequent recovery through SNIP-36 proof
 /// facts. The host must initialize AccountComponent with the zero key and run this component's
-/// initializer exactly once, in the constructor.
+/// initializer in the constructor. The initializer runs at most once: it reverts once an identity
+/// has been enrolled or retired or the recovery nonce or owner generation has advanced.
 ///
 /// Hosts must use this component's key setters exclusively. Do not embed the AccountComponent
 /// key setters or mixin, or call AccountComponent's internal key setter from the host. Hosts
@@ -97,6 +98,7 @@ pub mod SocialRecoveryComponent {
         pub const STALE_PENDING_RECOVERY: felt252 = 'SocialRecovery: stale pending';
         pub const ANCHOR_NOT_AVAILABLE: felt252 = 'SocialRecovery: anchor missing';
         pub const INVALID_CONFIG: felt252 = 'SocialRecovery: invalid config';
+        pub const ALREADY_INITIALIZED: felt252 = 'SocialRecovery: initialized';
     }
 
     const MAX_CONFIG_SECONDS: u64 = 0x100000000;
@@ -367,8 +369,21 @@ pub mod SocialRecoveryComponent {
         +Drop<TContractState>,
     > of InitializerTrait<TContractState> {
         /// Enrolls a nonzero identity and registers `ISOCIAL_RECOVERY_ID` after validating the
-        /// immutable configuration. The host must call this once from its constructor.
+        /// immutable configuration. The host must call this from its constructor.
+        ///
+        /// Requirements:
+        ///
+        /// - The identity, recovery nonce and owner generation are all zero, so the component was
+        ///   never enrolled, retired or rotated. Retirement always advances the nonce.
+        /// - `identity` is nonzero.
+        /// - The immutable configuration is valid.
         fn initializer(ref self: ComponentState<TContractState>, identity: felt252) {
+            assert(
+                self.SocialRecovery_identity.read() == 0
+                    && self.SocialRecovery_recovery_nonce.read() == 0
+                    && self.SocialRecovery_generation.read() == 0,
+                Errors::ALREADY_INITIALIZED,
+            );
             assert(identity != 0, Errors::RECOVERY_RETIRED);
             Immutable::validate();
             self.SocialRecovery_identity.write(identity);

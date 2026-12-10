@@ -104,13 +104,17 @@ pub const EXECUTE_MAX_SIERRA_GAS: u64 = 1_110_000_000;
 ///
 /// The virtual OS starts validation and execution with the L2 gas bound as the budget and caps
 /// each step at the constants above (sequencer 06e4bd59, `transaction_impls.cairo`), so no
-/// transaction can use more than their sum. The fixture uses that sum. Measured in these tests,
-/// validation uses about 4.5 * 10^6 gas, and execution about 1.3 * 10^8 for a typical token and
-/// about 1.08 * 10^9 for the largest fixture, a 512-byte header with a 4096-byte payload, which
-/// is close to the execution cap. Cost depends on structure as well as size, so denser payloads
-/// within the byte bounds can exceed the cap. `prove_through_executor` checks every proof
-/// against these.
+/// transaction can use more than their sum. The fixture uses that sum.
 pub const PROVER_L2_GAS: u64 = VALIDATE_MAX_SIERRA_GAS + EXECUTE_MAX_SIERRA_GAS;
+
+/// Most execution gas any proof in these tests may use: 80% of `EXECUTE_MAX_SIERRA_GAS`.
+///
+/// Measured execution: about 11.7% of the cap for `initial`, 56.9% for a 512-byte header and a
+/// 2048-byte payload padded with one string, and 65.5% for `signed_header_512_payload_2048`, the
+/// most expensive accepted token found: its header repeats the member `"":null` and its payload
+/// holds the required claims and an array of `null`. Cost is linear in the segment sizes.
+/// Validation uses about 4 * 10^6 gas.
+pub const PROVING_MARGIN_GAS: u64 = EXECUTE_MAX_SIERRA_GAS / 10 * 8;
 
 /// The three V3 resource bounds with zero prices: `PROVER_L2_GAS` of L2 gas and nominal L1
 /// amounts, which a zero-price virtual transaction does not consume.
@@ -128,21 +132,25 @@ pub fn zero_price_bounds() -> Span<ResourcesBounds> {
 }
 
 /// Validates and executes one `prove_oidc_recovery` call to `verifier` through the executor, as
-/// the protocol runs the transaction, and asserts that each step fits the protocol's cap and that
-/// both together fit `PROVER_L2_GAS`.
+/// the protocol runs the transaction, and asserts that each step fits the protocol's cap, that
+/// both together fit `PROVER_L2_GAS`, that execution stays within `PROVING_MARGIN_GAS` and that
+/// `__execute__` returns the dispatched call's return data.
 pub fn prove_through_executor(verifier: ContractAddress, calldata: Span<felt252>) {
     let executor = IProverExecutorDispatcher { contract_address: PROVER_EXECUTOR };
     let calls = array![Call { to: verifier, selector: selector!("prove_oidc_recovery"), calldata }];
     let start = core::testing::get_available_gas();
     assert_eq!(executor.__validate__(calls.clone()), starknet::VALIDATED);
     let validated = core::testing::get_available_gas();
-    executor.__execute__(calls);
+    let returned = executor.__execute__(calls);
     let end = core::testing::get_available_gas();
+    // The executor returns the verifier's return data, which is empty, as its single element.
+    assert_eq!(returned, array![array![].span()]);
     let validation = start - validated;
     let execution = validated - end;
     assert!(validation <= VALIDATE_MAX_SIERRA_GAS.into(), "validation used {} gas", validation);
     assert!(execution <= EXECUTE_MAX_SIERRA_GAS.into(), "execution used {} gas", execution);
     assert!(validation + execution <= PROVER_L2_GAS.into(), "the proof exceeds the L2 bound");
+    assert!(execution <= PROVING_MARGIN_GAS.into(), "execution used {} gas", execution);
 }
 
 pub fn as_span(value: ByteArray) -> Span<u8> {

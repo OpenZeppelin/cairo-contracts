@@ -227,13 +227,15 @@ fn test_retired_key_and_epoch_at_verifier_boundary() {
 
 #[test]
 fn test_signed_segments_at_and_over_the_verifier_bounds() {
-    // Signed tokens through the executor: a 512-byte header with a 4096-byte payload proves, and
-    // one decoded byte more in either segment is rejected before any other check.
+    // Signed tokens through the executor. The token at both bounds, a 512-byte header and a
+    // 2048-byte payload, is the most expensive accepted construction found and proves within
+    // `PROVING_MARGIN_GAS`; one decoded byte more in either segment is rejected before any other
+    // check.
     deploy();
-    issue("signed_header_512_payload_4096", "initial_wire", 0);
+    issue("signed_header_512_payload_2048", "initial_wire", 0);
     start_cheat_caller_address(VERIFIER, PROVER_EXECUTOR);
     rejected(calldata(@token("signed_header_513"), transition(0), 17), 'BOUND_EXCEEDED');
-    rejected(calldata(@token("signed_payload_4097"), transition(0), 17), 'BOUND_EXCEEDED');
+    rejected(calldata(@token("signed_payload_2049"), transition(0), 17), 'BOUND_EXCEEDED');
 }
 
 #[test]

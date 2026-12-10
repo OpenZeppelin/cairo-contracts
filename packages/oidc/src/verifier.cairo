@@ -80,7 +80,7 @@ pub mod OidcRecoveryVerifier {
     /// Decoded size bound of the protected header, in bytes.
     const MAX_HEADER_LEN: usize = 512;
     /// Decoded size bound of the payload, in bytes.
-    const MAX_PAYLOAD_LEN: usize = 4096;
+    const MAX_PAYLOAD_LEN: usize = 2048;
 
     #[storage]
     struct Storage {}
@@ -97,8 +97,8 @@ pub mod OidcRecoveryVerifier {
         /// Requirements:
         ///
         /// - The caller is the pinned executor.
-        /// - Both segments are canonical unpadded base64url within their bounds, and decode to the
-        ///   V1 header and payload profile.
+        /// - Both segments are canonical unpadded base64url that decode to at most 512 header bytes
+        ///   and 2048 payload bytes, and to the V1 header and payload profile.
         /// - `signature_with_hint` is exactly one Garaga `RSA2048SignatureWithHint` proving an
         ///   RS256 signature over `header_b64.payload_b64` under the registry key for the
         ///   canonical issuer and the header's `kid`. Pass only the first 864 felts of Garaga's

@@ -120,12 +120,16 @@ Run commands from the repository root. These commands mirror
 [the Cairo workflow](.github/workflows/test.yml):
 
 ```sh
+python3 packages/oidc/tests/scripts/generate_vectors.py
 scarb fmt --check --workspace
 scarb lint --workspace --test --deny-warnings
 snforge test --workspace --features fuzzing --fuzzer-runs 200 --skip falcon_512
 snforge test --workspace --coverage
 cat packages/*/coverage/coverage.lcov > coverage.lcov
 ```
+
+The `openzeppelin_oidc` tests, including its end-to-end social account tests, read test vectors
+that are not committed; the first command generates them with the Python 3 standard library.
 
 Run the [Falcon checks](#falcon-verification-sources) as well when modifying the account,
 preset or generated arithmetic paths. Coverage alone does not test the production NTT path;

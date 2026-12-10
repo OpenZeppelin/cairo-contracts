@@ -204,10 +204,19 @@ fn test_constructor_first_install_and_interface_ids() {
     assert_eq!(account.get_public_key(), 0);
     assert_eq!(account.getPublicKey(), 0);
 
-    // Independent SNIP-5 ABI vector for ISocialRecovery.
-    assert_eq!(
-        ISOCIAL_RECOVERY_ID, 0x3ebdadc1e96b4e5e0aa351d0b203acc1e3f859be41a39d5416b462c7270af4f,
-    );
+    // SNIP-5: the XOR of the selectors of the extended signatures of ISocialRecovery, with
+    // `Span<felt252>` spelled as its struct `(@Array<felt252>)` and no return for unit.
+    let mut id: u256 = 0;
+    for signature in [
+        selector!("recover_owner(felt252,u64,(@Array<felt252>))"),
+        selector!("finalize_recovery(felt252)"), selector!("cancel_recovery()"),
+        selector!("retire_recovery()"), selector!("recovery_state()->(felt252,u64,u64,u64)"),
+        selector!("pending_recovery()->(felt252,u64,u64,u64)"),
+    ]
+        .span() {
+        id = id ^ (*signature).into();
+    }
+    assert_eq!(ISOCIAL_RECOVERY_ID.into(), id);
     for id in [ISOCIAL_RECOVERY_ID, ISRC5_ID, ISRC6_ID, ISRC9_V2_ID].span() {
         assert!(account.supports_interface(*id));
     }

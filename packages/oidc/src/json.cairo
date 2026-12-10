@@ -35,6 +35,8 @@ struct Members {
     iat: Option<u64>,
     exp: Option<u64>,
     nbf: Option<u64>,
+    /// Whether `azp` was seen: its value is validated but not used.
+    azp: Option<()>,
 }
 
 /// The payload claims the verifier uses after parsing.
@@ -55,7 +57,8 @@ pub(crate) fn canonical_issuer() -> ByteArray {
 ///
 /// The header is one flat object without whitespace or trailing bytes. `alg` and `kid` appear
 /// exactly once as unescaped strings, `alg` is `RS256` and `kid` is 1 to 128 bytes. A member named
-/// `crit` is rejected; any other member is skipped without interpretation.
+/// `crit` is rejected; any other member, including one whose name repeats, is skipped as validated
+/// JSON without interpretation, so the cost stays linear in the header.
 pub(crate) fn parse_header(bytes: Span<u8>) -> ByteArray {
     let m = parse(bytes, Profile::Header);
     assert(to_bytes(m.alg.expect('BAD_HEADER')) == "RS256", 'BAD_HEADER');
@@ -71,7 +74,8 @@ pub(crate) fn parse_header(bytes: Span<u8>) -> ByteArray {
 /// consumed claim appears at most once, at the top level, as an unescaped string or an unsigned
 /// decimal `u64`. `iss` is one of the two Google spellings, `aud` (at most 512 bytes) and `sub` (at
 /// most 255 bytes) are nonempty printable ASCII, `azp` is nonempty printable ASCII, `iat < exp`
-/// and `nbf <= iat`.
+/// and `nbf <= iat`. Any other member, top-level or nested and including one whose name repeats, is
+/// skipped as validated JSON: nothing skipped is read, so the cost stays linear in the payload.
 pub(crate) fn parse_payload(bytes: Span<u8>) -> Claims {
     let m = parse(bytes, Profile::Payload);
     let iss = to_bytes(m.iss.expect('MISSING_CLAIM'));
@@ -256,40 +260,38 @@ fn short_name(name: Span<u8>) -> felt252 {
 
 /// Parses one object at `depth` (the top-level object is depth 0).
 ///
-/// Member names are unescaped strings, unique within the object and compared in full. Claims are
-/// consumed only by the `Header` and `Payload` profiles, that is, only from the top-level object;
-/// every other member is skipped as validated JSON.
+/// Member names are unescaped strings. Claims are consumed only by the `Header` and `Payload`
+/// profiles, that is, only from the top-level object, and each consumed claim appears there at most
+/// once. Every other member, including one whose name repeats, is skipped as validated JSON:
+/// nothing skipped is read, so names are never compared with each other and the cost stays linear
+/// in the input.
 fn object(ref input: Span<u8>, profile: Profile, depth: u32, err: felt252, ref m: Members) {
     take(ref input, '{', err);
     if peek(input) == '}' {
         let _ = input.pop_front();
         return;
     }
-    let mut names: Array<Span<u8>> = array![];
     loop {
-        let name = string_value(ref input, false, err);
-        for previous in names.span() {
-            assert(*previous != name, err);
-        }
-        names.append(name);
+        let key = short_name(string_value(ref input, false, err));
         take(ref input, ':', err);
-        let key = short_name(name);
         if profile == Profile::Header && key == 'alg' {
-            m.alg = Some(claim_string(ref input, err));
+            put(ref m.alg, claim_string(ref input, err), err);
         } else if profile == Profile::Header && key == 'kid' {
-            m.kid = Some(claim_string(ref input, err));
+            put(ref m.kid, claim_string(ref input, err), err);
         } else if profile == Profile::Header && key == 'crit' {
             core::panic_with_felt252('BAD_HEADER');
         } else if profile == Profile::Payload {
             match key {
-                'iss' => m.iss = Some(claim_string(ref input, err)),
-                'aud' => m.aud = Some(claim_string(ref input, err)),
-                'sub' => m.sub = Some(claim_string(ref input, err)),
-                'nonce' => m.nonce = Some(claim_string(ref input, err)),
-                'azp' => printable(claim_string(ref input, 'BAD_AZP'), 'BAD_AZP'),
-                'exp' => m.exp = Some(timestamp(ref input, err)),
-                'iat' => m.iat = Some(timestamp(ref input, err)),
-                'nbf' => m.nbf = Some(timestamp(ref input, err)),
+                'iss' => put(ref m.iss, claim_string(ref input, err), err),
+                'aud' => put(ref m.aud, claim_string(ref input, err), err),
+                'sub' => put(ref m.sub, claim_string(ref input, err), err),
+                'nonce' => put(ref m.nonce, claim_string(ref input, err), err),
+                'azp' => put(
+                    ref m.azp, printable(claim_string(ref input, 'BAD_AZP'), 'BAD_AZP'), err,
+                ),
+                'exp' => put(ref m.exp, timestamp(ref input, err), err),
+                'iat' => put(ref m.iat, timestamp(ref input, err), err),
+                'nbf' => put(ref m.nbf, timestamp(ref input, err), err),
                 _ => skip_value(ref input, profile, depth, err, ref m),
             }
         } else {
@@ -301,6 +303,12 @@ fn object(ref input: Span<u8>, profile: Profile, depth: u32, err: felt252, ref m
         }
         assert(delimiter == ',', err);
     }
+}
+
+/// Stores a consumed claim after its value is read, failing with `err` if it was already stored.
+fn put<T, +Drop<T>>(ref slot: Option<T>, value: T, err: felt252) {
+    assert(slot.is_none(), err);
+    slot = Some(value);
 }
 
 /// Skips one value of any JSON type, validating its syntax. A nested object or array is one level

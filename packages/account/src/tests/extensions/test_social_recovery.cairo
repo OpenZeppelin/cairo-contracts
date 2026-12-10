@@ -124,6 +124,7 @@ fn test_error_reasons_match_documented_strings() {
     assert_eq!(Errors::STALE_PENDING_RECOVERY, 'SocialRecovery: stale pending');
     assert_eq!(Errors::ANCHOR_NOT_AVAILABLE, 'SocialRecovery: anchor missing');
     assert_eq!(Errors::INVALID_CONFIG, 'SocialRecovery: invalid config');
+    assert_eq!(Errors::ALREADY_INITIALIZED, 'SocialRecovery: initialized');
 }
 
 #[test]
@@ -514,4 +515,81 @@ fn test_immediate_rotation_overflow_restores_consumed_proof_and_owner() {
     assert_eq!(
         IPublicKeyDispatcher { contract_address: ADDRESS }.get_public_key(), KEY_PAIR().public_key
     );
+}
+
+/// The initializer on component state, with the mock's configuration as the only one in scope.
+mod initializer_guard {
+    use openzeppelin_interfaces::social_recovery::ISocialRecovery;
+    use openzeppelin_test_common::mocks::social_recovery::{MOCK_VERIFIER, SocialRecoveryMock};
+    use openzeppelin_test_common::social_recovery::IDENTITY;
+    use snforge_std::{start_cheat_caller_address, test_address};
+    use starknet::ContractAddress;
+    use starknet::storage::StoragePointerWriteAccess;
+    use crate::extensions::social_recovery::SocialRecoveryComponent;
+    use crate::extensions::social_recovery::SocialRecoveryComponent::{
+        ImmutableConfig, InitializerTrait,
+    };
+
+    impl MockConfig of ImmutableConfig {
+        const VERIFIER: ContractAddress = MOCK_VERIFIER;
+        const RECOVERY_DELAY: u64 = 0;
+        const FINALIZE_WINDOW: u64 = 1;
+        const MAX_PROOF_AGE_BLOCKS: u64 = 10;
+    }
+
+    type ComponentState =
+        SocialRecoveryComponent::ComponentState<SocialRecoveryMock::ContractState>;
+
+    #[test]
+    #[should_panic(expected: 'SocialRecovery: initialized')]
+    fn test_initializer_rejects_an_enrolled_account() {
+        let mut state: ComponentState = SocialRecoveryComponent::component_state_for_testing();
+        state.initializer(IDENTITY);
+        state.initializer(IDENTITY);
+    }
+
+    #[test]
+    #[should_panic(expected: 'SocialRecovery: initialized')]
+    fn test_initializer_rejects_a_retired_account() {
+        let mut state: ComponentState = SocialRecoveryComponent::component_state_for_testing();
+        state.initializer(IDENTITY);
+        start_cheat_caller_address(test_address(), test_address());
+        state.retire_recovery();
+        state.initializer(IDENTITY);
+    }
+
+    #[test]
+    #[should_panic(expected: 'SocialRecovery: initialized')]
+    fn test_initializer_rejects_a_rotated_account() {
+        // The state `set_public_key` leaves on a host that never enrolled but holds a key.
+        let mut state: ComponentState = SocialRecoveryComponent::component_state_for_testing();
+        state.SocialRecovery_generation.write(1);
+        state.initializer(IDENTITY);
+    }
+}
+
+/// The initializer on component state under an invalid configuration, the only one in scope.
+mod initializer_config {
+    use openzeppelin_test_common::mocks::social_recovery::{MOCK_VERIFIER, SocialRecoveryMock};
+    use openzeppelin_test_common::social_recovery::IDENTITY;
+    use starknet::ContractAddress;
+    use crate::extensions::social_recovery::SocialRecoveryComponent;
+    use crate::extensions::social_recovery::SocialRecoveryComponent::{
+        ImmutableConfig, InitializerTrait,
+    };
+
+    impl UnusableProofAgeConfig of ImmutableConfig {
+        const VERIFIER: ContractAddress = MOCK_VERIFIER;
+        const RECOVERY_DELAY: u64 = 0;
+        const FINALIZE_WINDOW: u64 = 1;
+        const MAX_PROOF_AGE_BLOCKS: u64 = 9;
+    }
+
+    #[test]
+    #[should_panic(expected: 'SocialRecovery: invalid config')]
+    fn test_initializer_validates_the_configuration() {
+        let mut state: SocialRecoveryComponent::ComponentState<SocialRecoveryMock::ContractState> =
+            SocialRecoveryComponent::component_state_for_testing();
+        state.initializer(IDENTITY);
+    }
 }

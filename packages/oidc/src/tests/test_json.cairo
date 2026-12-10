@@ -78,14 +78,49 @@ fn test_optional_claims_and_nested_skipped_values() {
 }
 
 #[test]
-fn test_duplicate_scope_and_full_name() {
-    let prefix = repeat(97, 31);
-    let extra = ",\""
-        + prefix.clone()
-        + "x\":1,\""
-        + prefix
-        + "y\":2,\"left\":{\"k\":1},\"right\":{\"k\":2}";
-    assert_eq!(parse_payload(as_span(with_extra(extra))).sub, "s");
+fn test_second_consumed_member_is_rejected_with_the_profile_error() {
+    let p = probe();
+    let header = "{\"alg\":\"RS256\",\"kid\":\"k\"";
+    rejects(p, true, header.clone() + ",\"alg\":\"RS256\"}", 'BAD_HEADER');
+    rejects(p, true, header + ",\"kid\":\"k\"}", 'BAD_HEADER');
+    // Each second occurrence repeats a valid value, so only the repetition is rejected.
+    let seconds: Array<ByteArray> = array![
+        ",\"iss\":\"accounts.google.com\"", ",\"aud\":\"a\"", ",\"sub\":\"s\"",
+        ",\"nonce\":\"0x1\"", ",\"exp\":2", ",\"iat\":1", ",\"nbf\":1,\"nbf\":1",
+        ",\"azp\":\"a\",\"azp\":\"a\"",
+    ];
+    for second in seconds {
+        rejects(p, false, with_extra(second), 'BAD_PAYLOAD');
+    }
+}
+
+#[test]
+fn test_repeated_skipped_members_are_accepted() {
+    let header = "{\"typ\":\"JWT\",\"alg\":\"RS256\",\"typ\":1,\"kid\":\"k\"}";
+    assert_eq!(parse_header(as_span(header)), "k");
+    let claims = parse_payload(
+        as_span(
+            with_extra(",\"x\":1,\"x\":\"y\",\"o\":{\"k\":1,\"k\":{\"k\":2,\"k\":2}},\"o\":[]"),
+        ),
+    );
+    assert_eq!(claims.aud, "a");
+    assert_eq!(claims.sub, "s");
+    assert_eq!(claims.nonce, "0x1");
+    assert_eq!(claims.exp, 2);
+}
+
+#[test]
+fn test_nested_members_named_like_claims_are_not_consumed() {
+    let claims = parse_payload(
+        as_span(
+            with_extra(
+                ",\"x\":{\"sub\":\"other\",\"aud\":\"b\",\"exp\":9},\"y\":[{\"sub\":\"t\",\"sub\":\"u\"}]",
+            ),
+        ),
+    );
+    assert_eq!(claims.aud, "a");
+    assert_eq!(claims.sub, "s");
+    assert_eq!(claims.exp, 2);
 }
 
 #[test]
@@ -123,8 +158,6 @@ fn test_invalid_header_profile() {
     rejects(p, true, "{\"alg\":\"RS256\",\"kid\":\"\"}", 'BAD_HEADER');
     rejects(p, true, "{\"alg\":\"RS256\"}", 'BAD_HEADER');
     rejects(p, true, "{\"kid\":\"k\"}", 'BAD_HEADER');
-    rejects(p, true, "{\"alg\":\"RS256\",\"alg\":\"RS256\",\"kid\":\"k\"}", 'BAD_HEADER');
-    rejects(p, true, "{\"alg\":\"RS256\",\"kid\":\"k\",\"kid\":\"k\"}", 'BAD_HEADER');
     rejects(p, true, "{\"alg\":\"RS256\",\"kid\":\"x\",\"skip\":[]}", 'NOT_FLAT');
     rejects(p, true, "{\"alg\":\"RS256\",\"kid\":\"x\",\"skip\":{}}", 'NOT_FLAT');
     rejects(p, true, "{\"alg\":\"RS256\",\"kid\":{}}", 'NOT_FLAT');
@@ -247,8 +280,6 @@ fn test_header_skips_other_members() {
 fn test_invalid_skipped_members() {
     let p = probe();
     rejects(p, false, with_extra(",\"nest\":[{\"a\":[{\"b\":[]}]}]"), 'BOUND_EXCEEDED');
-    rejects(p, false, with_extra(",\"o\":{\"a\":1,\"a\":2}"), 'BAD_PAYLOAD');
-    rejects(p, false, with_extra(",\"skip\":1,\"skip\":2"), 'BAD_PAYLOAD');
     rejects(p, false, with_extra(",\"o\":[{\"\\u0061\":1}]"), 'BAD_PAYLOAD');
     rejects(p, false, with_extra(",\"o\":[1,]"), 'BAD_PAYLOAD');
     rejects(p, false, with_extra(",\"flag\":tru"), 'BAD_PAYLOAD');
@@ -260,8 +291,6 @@ fn test_invalid_skipped_members() {
     rejects(p, false, with_extra(",\"x\":\"\\x\""), 'BAD_PAYLOAD');
     rejects(p, false, with_extra(",\"x\":\"a\nb\""), 'BAD_PAYLOAD');
     rejects(p, false, with_extra(", \"x\":true"), 'BAD_PAYLOAD');
-    let name = repeat(120, 32);
-    rejects(p, false, with_extra(",\"" + name.clone() + "\":0,\"" + name + "\":1"), 'BAD_PAYLOAD');
 }
 
 #[test]
@@ -285,9 +314,6 @@ fn test_consumed_claims_and_required_fields() {
     rejects(p, false, with_extra(",\"azp\":1"), 'BAD_AZP');
     rejects(p, false, with_extra(",\"azp\":{}"), 'NOT_FLAT');
     rejects(p, false, with_extra(",\"azp\":\"" + repeat(0x7f, 1) + "\""), 'BAD_AZP');
-    rejects(p, false, with_extra(",\"azp\":\"a\",\"azp\":\"b\""), 'BAD_PAYLOAD');
-    rejects(p, false, with_extra(",\"nbf\":1,\"nbf\":1"), 'BAD_PAYLOAD');
-    rejects(p, false, with_extra(",\"sub\":\"again\""), 'BAD_PAYLOAD');
     rejects(p, false, with_extra(",\"\\u0065xp\":1"), 'BAD_PAYLOAD');
     rejects(
         p,
@@ -371,6 +397,4 @@ fn test_depth_counts_objects_and_arrays_alike() {
     // Depth 5 with objects only, and with arrays only, is rejected.
     rejects(p, false, with_extra(",\"o\":{\"a\":{\"b\":{\"c\":{\"d\":{}}}}}"), 'BOUND_EXCEEDED');
     rejects(p, false, with_extra(",\"o\":[[[[[]]]]]"), 'BOUND_EXCEEDED');
-    // Names are unique within each object, including one at depth 4.
-    rejects(p, false, with_extra(",\"o\":[[{\"x\":{\"k\":1,\"k\":2}}]]"), 'BAD_PAYLOAD');
 }

@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts for Cairo v4.0.1
-// (account/src/extensions/social_recovery/social_recovery.cairo)
+// (account/src/extensions/oidc_recovery/oidc_recovery.cairo)
 
-/// # Social Recovery Component
+/// # OIDC Recovery Component
 ///
 /// Installs an account's first owner and authorizes subsequent recovery through SNIP-36 proof
 /// facts. The host must initialize AccountComponent with the zero key and run this component's
@@ -12,17 +12,17 @@
 /// Hosts must use this component's key setters exclusively. Do not embed the AccountComponent
 /// key setters or mixin, or call AccountComponent's internal key setter from the host. Hosts
 /// must invalidate authorizations and emit Upgraded on every class replacement. Hosts may only
-/// change social storage through this component. Delegated authority must bind the generation
-/// and must never authorize owner management, retirement, or class replacement. On networks that
-/// allow transactions in block zero, the account must be activated after that block.
+/// change OIDC recovery storage through this component. Delegated authority must bind the
+/// generation and must never authorize owner management, retirement, or class replacement. On
+/// networks that allow transactions in block zero, the account must be activated after that block.
 #[starknet::component]
-pub mod SocialRecoveryComponent {
+pub mod OidcRecoveryComponent {
     use core::num::traits::Zero;
     use core::poseidon::poseidon_hash_span;
     use openzeppelin_interfaces::accounts::{IPublicKey, IPublicKeyCamel};
-    use openzeppelin_interfaces::social_recovery::{
-        IOidcRecoveryVerifierDispatcher, IOidcRecoveryVerifierDispatcherTrait, ISOCIAL_RECOVERY_ID,
-        ISocialRecovery,
+    use openzeppelin_interfaces::oidc_recovery::{
+        IOIDC_RECOVERY_ID, IOidcRecovery, IOidcRecoveryVerifierDispatcher,
+        IOidcRecoveryVerifierDispatcherTrait,
     };
     use openzeppelin_introspection::src5::SRC5Component;
     use openzeppelin_introspection::src5::SRC5Component::InternalTrait as SRC5InternalTrait;
@@ -39,28 +39,28 @@ pub mod SocialRecoveryComponent {
     #[storage]
     pub struct Storage {
         // Preserve these storage member names and types across upgrades.
-        pub SocialRecovery_identity: felt252,
-        pub SocialRecovery_generation: u64,
-        pub SocialRecovery_recovery_nonce: u64,
-        pub SocialRecovery_anchor_block: u64,
-        pub SocialRecovery_pending_key: felt252,
-        pub SocialRecovery_pending_ready_at: u64,
-        pub SocialRecovery_pending_generation: u64,
-        pub SocialRecovery_pending_epoch: u64,
+        pub OidcRecovery_identity: felt252,
+        pub OidcRecovery_generation: u64,
+        pub OidcRecovery_recovery_nonce: u64,
+        pub OidcRecovery_anchor_block: u64,
+        pub OidcRecovery_pending_key: felt252,
+        pub OidcRecovery_pending_ready_at: u64,
+        pub OidcRecovery_pending_generation: u64,
+        pub OidcRecovery_pending_epoch: u64,
     }
 
     #[event]
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
     pub enum Event {
-        SocialOwnerRecovered: SocialOwnerRecovered,
-        SocialRecoveryQueued: SocialRecoveryQueued,
-        SocialRecoveryCanceled: SocialRecoveryCanceled,
-        SocialRecoveryRetired: SocialRecoveryRetired,
+        OidcOwnerRecovered: OidcOwnerRecovered,
+        OidcRecoveryQueued: OidcRecoveryQueued,
+        OidcRecoveryCanceled: OidcRecoveryCanceled,
+        OidcRecoveryRetired: OidcRecoveryRetired,
     }
 
     /// An immediate or finalized recovery installed this key at the new owner generation.
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
-    pub struct SocialOwnerRecovered {
+    pub struct OidcOwnerRecovered {
         #[key]
         pub new_key: felt252,
         pub generation: u64,
@@ -68,7 +68,7 @@ pub mod SocialRecoveryComponent {
 
     /// A recovery for this key can first be finalized at `ready_at`.
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
-    pub struct SocialRecoveryQueued {
+    pub struct OidcRecoveryQueued {
         #[key]
         pub new_key: felt252,
         pub ready_at: u64,
@@ -76,29 +76,29 @@ pub mod SocialRecoveryComponent {
 
     /// A pending recovery was cleared before finalization.
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
-    pub struct SocialRecoveryCanceled {}
+    pub struct OidcRecoveryCanceled {}
 
     /// The owner permanently disabled recovery for this identity.
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
-    pub struct SocialRecoveryRetired {}
+    pub struct OidcRecoveryRetired {}
 
     pub mod Errors {
-        pub const RECOVERY_RETIRED: felt252 = 'SocialRecovery: retired';
-        pub const INVALID_NEW_KEY: felt252 = 'SocialRecovery: invalid new key';
-        pub const NO_PROOF_FACTS: felt252 = 'SocialRecovery: no proof facts';
-        pub const MALFORMED_PROOF_FACTS: felt252 = 'SocialRecovery: malformed facts';
-        pub const FACT_MISMATCH: felt252 = 'SocialRecovery: fact mismatch';
-        pub const TOKEN_EXPIRED: felt252 = 'SocialRecovery: token expired';
-        pub const PROOF_TOO_OLD: felt252 = 'SocialRecovery: proof too old';
-        pub const INVALID_ACCEPTANCE: felt252 = 'SocialRecovery: bad acceptance';
-        pub const NO_PENDING_RECOVERY: felt252 = 'SocialRecovery: nothing pending';
-        pub const RECOVERY_NOT_READY: felt252 = 'SocialRecovery: not ready';
-        pub const RECOVERY_EXPIRED: felt252 = 'SocialRecovery: expired';
-        pub const REVOKED_SINCE_QUEUED: felt252 = 'SocialRecovery: revoked';
-        pub const STALE_PENDING_RECOVERY: felt252 = 'SocialRecovery: stale pending';
-        pub const ANCHOR_NOT_AVAILABLE: felt252 = 'SocialRecovery: anchor missing';
-        pub const INVALID_CONFIG: felt252 = 'SocialRecovery: invalid config';
-        pub const ALREADY_INITIALIZED: felt252 = 'SocialRecovery: initialized';
+        pub const RECOVERY_RETIRED: felt252 = 'OidcRecovery: retired';
+        pub const INVALID_NEW_KEY: felt252 = 'OidcRecovery: invalid new key';
+        pub const NO_PROOF_FACTS: felt252 = 'OidcRecovery: no proof facts';
+        pub const MALFORMED_PROOF_FACTS: felt252 = 'OidcRecovery: malformed facts';
+        pub const FACT_MISMATCH: felt252 = 'OidcRecovery: fact mismatch';
+        pub const TOKEN_EXPIRED: felt252 = 'OidcRecovery: token expired';
+        pub const PROOF_TOO_OLD: felt252 = 'OidcRecovery: proof too old';
+        pub const INVALID_ACCEPTANCE: felt252 = 'OidcRecovery: bad acceptance';
+        pub const NO_PENDING_RECOVERY: felt252 = 'OidcRecovery: nothing pending';
+        pub const RECOVERY_NOT_READY: felt252 = 'OidcRecovery: not ready';
+        pub const RECOVERY_EXPIRED: felt252 = 'OidcRecovery: expired';
+        pub const REVOKED_SINCE_QUEUED: felt252 = 'OidcRecovery: revoked';
+        pub const STALE_PENDING_RECOVERY: felt252 = 'OidcRecovery: stale pending';
+        pub const ANCHOR_NOT_AVAILABLE: felt252 = 'OidcRecovery: anchor missing';
+        pub const INVALID_CONFIG: felt252 = 'OidcRecovery: invalid config';
+        pub const ALREADY_INITIALIZED: felt252 = 'OidcRecovery: initialized';
     }
 
     const MAX_CONFIG_SECONDS: u64 = 0x100000000;
@@ -143,15 +143,15 @@ pub mod SocialRecoveryComponent {
         message_hashes: Span<felt252>,
     }
 
-    #[embeddable_as(SocialRecoveryImpl)]
-    impl SocialRecovery<
+    #[embeddable_as(OidcRecoveryImpl)]
+    impl OidcRecovery<
         TContractState,
         +HasComponent<TContractState>,
         impl Account: AccountComponent::HasComponent<TContractState>,
         +SRC5Component::HasComponent<TContractState>,
         impl Immutable: ImmutableConfig,
         +Drop<TContractState>,
-    > of ISocialRecovery<ComponentState<TContractState>> {
+    > of IOidcRecovery<ComponentState<TContractState>> {
         /// Consumes a proof and either installs the key immediately or queues its installation.
         fn recover_owner(
             ref self: ComponentState<TContractState>,
@@ -208,7 +208,7 @@ pub mod SocialRecoveryComponent {
             // Require possession of the proposed signer in the recovery signing domain.
             let digest = poseidon_hash_span(
                 array![
-                    'OZ_SOCIAL_ACCEPT_V1', chain_id, account, generation.into(),
+                    'OZ_OIDC_ACCEPT_V1', chain_id, account, generation.into(),
                     recovery_nonce.into(), current_key, new_key,
                 ]
                     .span(),
@@ -221,16 +221,16 @@ pub mod SocialRecoveryComponent {
             self._invalidate_authorizations();
             if current_key == 0 || Immutable::RECOVERY_DELAY == 0 {
                 let new_generation = self._rotate_owner(new_key);
-                self.emit(SocialOwnerRecovered { new_key, generation: new_generation });
+                self.emit(OidcOwnerRecovered { new_key, generation: new_generation });
             } else {
                 let ready_at = now + Immutable::RECOVERY_DELAY;
                 // Check the derived expiry before committing any pending entry.
                 let _expires_at = ready_at + Immutable::FINALIZE_WINDOW;
-                self.SocialRecovery_pending_key.write(new_key);
-                self.SocialRecovery_pending_ready_at.write(ready_at);
-                self.SocialRecovery_pending_generation.write(generation);
-                self.SocialRecovery_pending_epoch.write(epoch);
-                self.emit(SocialRecoveryQueued { new_key, ready_at });
+                self.OidcRecovery_pending_key.write(new_key);
+                self.OidcRecovery_pending_ready_at.write(ready_at);
+                self.OidcRecovery_pending_generation.write(generation);
+                self.OidcRecovery_pending_epoch.write(epoch);
+                self.emit(OidcRecoveryQueued { new_key, ready_at });
             }
         }
 
@@ -244,21 +244,21 @@ pub mod SocialRecoveryComponent {
             let epoch = verifier.revocation_epoch();
 
             // Check the entry, epoch, generation, and time in that order.
-            let pending_key = self.SocialRecovery_pending_key.read();
+            let pending_key = self.OidcRecovery_pending_key.read();
             assert(pending_key != 0 && pending_key == new_key, Errors::NO_PENDING_RECOVERY);
-            assert(epoch == self.SocialRecovery_pending_epoch.read(), Errors::REVOKED_SINCE_QUEUED);
-            let generation = self.SocialRecovery_generation.read();
+            assert(epoch == self.OidcRecovery_pending_epoch.read(), Errors::REVOKED_SINCE_QUEUED);
+            let generation = self.OidcRecovery_generation.read();
             assert(
-                self.SocialRecovery_pending_generation.read() == generation,
+                self.OidcRecovery_pending_generation.read() == generation,
                 Errors::STALE_PENDING_RECOVERY,
             );
-            let ready_at = self.SocialRecovery_pending_ready_at.read();
+            let ready_at = self.OidcRecovery_pending_ready_at.read();
             let now = get_block_timestamp();
             assert(ready_at <= now, Errors::RECOVERY_NOT_READY);
             assert(now <= ready_at + Immutable::FINALIZE_WINDOW, Errors::RECOVERY_EXPIRED);
             self.clear_pending();
             let new_generation = self._rotate_owner(new_key);
-            self.emit(SocialOwnerRecovered { new_key, generation: new_generation });
+            self.emit(OidcOwnerRecovered { new_key, generation: new_generation });
         }
 
         /// Requires a self-call. Invalidates outstanding recovery authorizations even when
@@ -270,40 +270,40 @@ pub mod SocialRecoveryComponent {
             self._invalidate_authorizations();
         }
 
-        /// Requires a self-call. Permanently disables social recovery while preserving the
+        /// Requires a self-call. Permanently disables OIDC recovery while preserving the
         /// installed key. Reverts if recovery is already retired.
         fn retire_recovery(ref self: ComponentState<TContractState>) {
             let account = get_dep_component!(@self, Account);
             account.assert_only_self();
-            assert(self.SocialRecovery_identity.read() != 0, Errors::RECOVERY_RETIRED);
+            assert(self.OidcRecovery_identity.read() != 0, Errors::RECOVERY_RETIRED);
             self._invalidate_authorizations();
-            self.SocialRecovery_identity.write(0);
-            self.emit(SocialRecoveryRetired {});
+            self.OidcRecovery_identity.write(0);
+            self.emit(OidcRecoveryRetired {});
         }
 
         /// Returns the identity, generation, recovery nonce and anchor block.
         fn recovery_state(self: @ComponentState<TContractState>) -> (felt252, u64, u64, u64) {
             (
-                self.SocialRecovery_identity.read(),
-                self.SocialRecovery_generation.read(),
-                self.SocialRecovery_recovery_nonce.read(),
-                self.SocialRecovery_anchor_block.read(),
+                self.OidcRecovery_identity.read(),
+                self.OidcRecovery_generation.read(),
+                self.OidcRecovery_recovery_nonce.read(),
+                self.OidcRecovery_anchor_block.read(),
             )
         }
 
         /// Returns the stored queue entry, including ones past expiry or under an outdated epoch.
         fn pending_recovery(self: @ComponentState<TContractState>) -> (felt252, u64, u64, u64) {
             // The empty queue is all zero. Compute the expiry only for a stored entry.
-            let pending_key = self.SocialRecovery_pending_key.read();
+            let pending_key = self.OidcRecovery_pending_key.read();
             if pending_key == 0 {
                 return (0, 0, 0, 0);
             }
-            let ready_at = self.SocialRecovery_pending_ready_at.read();
+            let ready_at = self.OidcRecovery_pending_ready_at.read();
             (
                 pending_key,
                 ready_at,
                 ready_at + Immutable::FINALIZE_WINDOW,
-                self.SocialRecovery_pending_epoch.read(),
+                self.OidcRecovery_pending_epoch.read(),
             )
         }
     }
@@ -368,7 +368,7 @@ pub mod SocialRecoveryComponent {
         impl Immutable: ImmutableConfig,
         +Drop<TContractState>,
     > of InitializerTrait<TContractState> {
-        /// Enrolls a nonzero identity and registers `ISOCIAL_RECOVERY_ID` after validating the
+        /// Enrolls a nonzero identity and registers `IOIDC_RECOVERY_ID` after validating the
         /// immutable configuration. The host must call this from its constructor.
         ///
         /// Requirements:
@@ -379,16 +379,16 @@ pub mod SocialRecoveryComponent {
         /// - The immutable configuration is valid.
         fn initializer(ref self: ComponentState<TContractState>, identity: felt252) {
             assert(
-                self.SocialRecovery_identity.read() == 0
-                    && self.SocialRecovery_recovery_nonce.read() == 0
-                    && self.SocialRecovery_generation.read() == 0,
+                self.OidcRecovery_identity.read() == 0
+                    && self.OidcRecovery_recovery_nonce.read() == 0
+                    && self.OidcRecovery_generation.read() == 0,
                 Errors::ALREADY_INITIALIZED,
             );
             assert(identity != 0, Errors::RECOVERY_RETIRED);
             Immutable::validate();
-            self.SocialRecovery_identity.write(identity);
+            self.OidcRecovery_identity.write(identity);
             let mut src5 = get_dep_component_mut!(ref self, SRC5);
-            src5.register_interface(ISOCIAL_RECOVERY_ID);
+            src5.register_interface(IOIDC_RECOVERY_ID);
         }
     }
 
@@ -409,9 +409,9 @@ pub mod SocialRecoveryComponent {
             let old = account.Account_public_key.read();
             account.emit(OwnerRemoved { removed_owner_guid: old });
             account._set_public_key(new_key);
-            let new_generation = self.SocialRecovery_generation.read() + 1;
-            self.SocialRecovery_generation.write(new_generation);
-            self.SocialRecovery_anchor_block.write(get_block_number());
+            let new_generation = self.OidcRecovery_generation.read() + 1;
+            self.OidcRecovery_generation.write(new_generation);
+            self.OidcRecovery_anchor_block.write(get_block_number());
             new_generation
         }
 
@@ -420,8 +420,8 @@ pub mod SocialRecoveryComponent {
         fn _invalidate_authorizations(ref self: ComponentState<TContractState>) {
             // Even with no pending entry, consume one recovery nonce.
             self.cancel_pending();
-            self.SocialRecovery_recovery_nonce.write(self.SocialRecovery_recovery_nonce.read() + 1);
-            self.SocialRecovery_anchor_block.write(get_block_number());
+            self.OidcRecovery_recovery_nonce.write(self.OidcRecovery_recovery_nonce.read() + 1);
+            self.OidcRecovery_anchor_block.write(get_block_number());
         }
     }
 
@@ -443,17 +443,17 @@ pub mod SocialRecoveryComponent {
         TContractState, +HasComponent<TContractState>, +Drop<TContractState>,
     > of PendingTrait<TContractState> {
         fn cancel_pending(ref self: ComponentState<TContractState>) {
-            if self.SocialRecovery_pending_key.read() != 0 {
+            if self.OidcRecovery_pending_key.read() != 0 {
                 self.clear_pending();
-                self.emit(SocialRecoveryCanceled {});
+                self.emit(OidcRecoveryCanceled {});
             }
         }
 
         fn clear_pending(ref self: ComponentState<TContractState>) {
-            self.SocialRecovery_pending_key.write(0);
-            self.SocialRecovery_pending_ready_at.write(0);
-            self.SocialRecovery_pending_generation.write(0);
-            self.SocialRecovery_pending_epoch.write(0);
+            self.OidcRecovery_pending_key.write(0);
+            self.OidcRecovery_pending_ready_at.write(0);
+            self.OidcRecovery_pending_generation.write(0);
+            self.OidcRecovery_pending_epoch.write(0);
         }
     }
 

@@ -190,7 +190,7 @@ unusable one cannot be undone.
 - [`IMultisigAccount`](../interfaces/src/account/accounts.cairo)
 - [`IMultisigDeployable`](../interfaces/src/account/accounts.cairo)
 - [`ISRC9_V2`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#ISRC9_V2)
-- [`ISocialRecovery`](../interfaces/src/account/social_recovery.cairo)
+- [`IOidcRecovery`](../interfaces/src/account/oidc_recovery.cairo)
 
 ### Components
 
@@ -199,17 +199,17 @@ unusable one cannot be undone.
 - [`Falcon512AccountComponent`](src/falcon_512/account.cairo)
 - [`MultisigAccountComponent`](src/multisig_account/multisig_account.cairo)
 - [`SRC9Component`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#SRC9Component)
-- [`SocialRecoveryComponent`](src/extensions/social_recovery/social_recovery.cairo)
+- [`OidcRecoveryComponent`](src/extensions/oidc_recovery/oidc_recovery.cairo)
 
-### Social recovery
+### OIDC recovery
 
-`SocialRecoveryComponent` consumes a [V1 recovery proof fact](../oidc/README.md#wire-profile-v1) and
+`OidcRecoveryComponent` consumes a [V1 recovery proof fact](../oidc/README.md#wire-profile-v1) and
 a two-felt signature from the proposed Stark key. Anyone can submit `recover_owner` with those
 authorizations. First installation and zero-delay recovery install the key immediately. A delayed
 recovery replaces any unfinalized queued entry, even one past its `ready_at` or `expires_at`, and
 starts a fresh delay: `recover_owner` checks the proof against live state, so an existing entry
-never blocks a fresh proof. A replacement emits `SocialRecoveryCanceled` and then
-`SocialRecoveryQueued` in the same transaction; an owner cancellation emits `SocialRecoveryCanceled`
+never blocks a fresh proof. A replacement emits `OidcRecoveryCanceled` and then
+`OidcRecoveryQueued` in the same transaction; an owner cancellation emits `OidcRecoveryCanceled`
 alone. Anyone can call `finalize_recovery` with the queued key at any time from `ready_at` through
 `expires_at`, inclusive, while the generation and verifier epoch are current. Finalization needs no
 fresh proof or token.
@@ -224,7 +224,7 @@ each increase the recovery nonce by one. Each owner-key change (an immediate rec
 finalization or a manual rotation) increases the generation by one. A finalization or a manual
 rotation leaves the nonce unchanged; an immediate recovery is an accepted `recover_owner`, so it
 increases both.
-All of them set the anchor block to the current block. `SocialRecoveryCanceled` is emitted whenever
+All of them set the anchor block to the current block. `OidcRecoveryCanceled` is emitted whenever
 any of these clears a queued entry, except finalization, so a manual rotation can emit it while
 advancing only the generation. Do not infer the nonce from events: read the next nonce, generation
 and anchor block from `recovery_state()`. The revocation epoch belongs to the verifier's registry:
@@ -252,13 +252,13 @@ message. Session keys are not part of this library yet; per-transaction signing 
 
 #### Custom accounts
 
-- Compose `AccountComponent`, `SRC5Component` and `SocialRecoveryComponent`. In the constructor,
-  call `account.initializer(0)` and `social_recovery.initializer(identity)` once with a nonzero
-  identity. The latter registers `ISOCIAL_RECOVERY_ID` with SRC5 and reverts with
-  `SocialRecovery: initialized` once an identity was enrolled or retired or the owner generation
+- Compose `AccountComponent`, `SRC5Component` and `OidcRecoveryComponent`. In the constructor,
+  call `account.initializer(0)` and `oidc_recovery.initializer(identity)` once with a nonzero
+  identity. The latter registers `IOIDC_RECOVERY_ID` with SRC5 and reverts with
+  `OidcRecovery: initialized` once an identity was enrolled or retired or the owner generation
   or recovery nonce advanced. Use block numbers above zero for
   activation because zero is the uninitialized anchor sentinel.
-- Embed `SocialRecoveryImpl`, `PublicKeyImpl` and `PublicKeyCamelImpl` from `SocialRecoveryComponent`.
+- Embed `OidcRecoveryImpl`, `PublicKeyImpl` and `PublicKeyCamelImpl` from `OidcRecoveryComponent`.
   Use the individual native account implementations for validation and execution. Keep the native
   key setters, `AccountMixinImpl`, and direct calls to `AccountComponent::_set_public_key` out of
   the host, so every owner change advances the generation and updates the freshness anchor. On
@@ -272,32 +272,32 @@ message. Session keys are not part of this library yet; per-transaction signing 
   inclusion height, so either can leave a user who lost their key unable to recover. Size both for
   the target network's block cadence, proving time and submission latency before declaring the
   class; the preset's seven-day window and 1,000-block proof age are the reference. Preserve the
-  eight `SocialRecovery_*` storage fields and their types in compatible classes.
+  eight `OidcRecovery_*` storage fields and their types in compatible classes.
 - Restrict owner management to owner-authorized self-calls. Bind any delegated authority to the
   owner generation and prevent it from reaching owner management or class replacement, including
-  through self-calls. Route social storage writes through the component. Before every class
+  through self-calls. Route OIDC recovery storage writes through the component. Before every class
   replacement, call `_invalidate_authorizations()` and emit `Upgraded` on success.
 
 #### Recovery errors
 
 | Error constant | Revert reason | Condition |
 | --- | --- | --- |
-| `RECOVERY_RETIRED` | `SocialRecovery: retired` | Zero identity at enrollment, or recovery or retirement after retirement |
-| `INVALID_NEW_KEY` | `SocialRecovery: invalid new key` | Proposed key is zero or equals the current key |
-| `NO_PROOF_FACTS` | `SocialRecovery: no proof facts` | Transaction proof-facts span is empty |
-| `MALFORMED_PROOF_FACTS` | `SocialRecovery: malformed facts` | Envelope decoding, trailing data or marker check failed |
-| `FACT_MISMATCH` | `SocialRecovery: fact mismatch` | No message hash matches the current state, arguments and live epoch |
-| `TOKEN_EXPIRED` | `SocialRecovery: token expired` | Block time is at or after `valid_until` |
-| `PROOF_TOO_OLD` | `SocialRecovery: proof too old` | Proof base block is in the future or exceeds the configured age |
-| `INVALID_ACCEPTANCE` | `SocialRecovery: bad acceptance` | Proposed key or recovery acceptance signature failed validation |
-| `NO_PENDING_RECOVERY` | `SocialRecovery: nothing pending` | Queue is empty or holds a different key |
-| `RECOVERY_NOT_READY` | `SocialRecovery: not ready` | Block time precedes `ready_at` |
-| `RECOVERY_EXPIRED` | `SocialRecovery: expired` | Block time is after `expires_at` |
-| `REVOKED_SINCE_QUEUED` | `SocialRecovery: revoked` | Live verifier epoch differs from the queued epoch |
-| `STALE_PENDING_RECOVERY` | `SocialRecovery: stale pending` | Live owner generation differs from the queued generation |
-| `ANCHOR_NOT_AVAILABLE` | `SocialRecovery: anchor missing` | Stored anchor block hash is unavailable or zero |
-| `INVALID_CONFIG` | `SocialRecovery: invalid config` | Immutable configuration violates the enrollment bounds |
-| `ALREADY_INITIALIZED` | `SocialRecovery: initialized` | Initializer called after enrollment, retirement, a key rotation or a recovery nonce advance |
+| `RECOVERY_RETIRED` | `OidcRecovery: retired` | Zero identity at enrollment, or recovery or retirement after retirement |
+| `INVALID_NEW_KEY` | `OidcRecovery: invalid new key` | Proposed key is zero or equals the current key |
+| `NO_PROOF_FACTS` | `OidcRecovery: no proof facts` | Transaction proof-facts span is empty |
+| `MALFORMED_PROOF_FACTS` | `OidcRecovery: malformed facts` | Envelope decoding, trailing data or marker check failed |
+| `FACT_MISMATCH` | `OidcRecovery: fact mismatch` | No message hash matches the current state, arguments and live epoch |
+| `TOKEN_EXPIRED` | `OidcRecovery: token expired` | Block time is at or after `valid_until` |
+| `PROOF_TOO_OLD` | `OidcRecovery: proof too old` | Proof base block is in the future or exceeds the configured age |
+| `INVALID_ACCEPTANCE` | `OidcRecovery: bad acceptance` | Proposed key or recovery acceptance signature failed validation |
+| `NO_PENDING_RECOVERY` | `OidcRecovery: nothing pending` | Queue is empty or holds a different key |
+| `RECOVERY_NOT_READY` | `OidcRecovery: not ready` | Block time precedes `ready_at` |
+| `RECOVERY_EXPIRED` | `OidcRecovery: expired` | Block time is after `expires_at` |
+| `REVOKED_SINCE_QUEUED` | `OidcRecovery: revoked` | Live verifier epoch differs from the queued epoch |
+| `STALE_PENDING_RECOVERY` | `OidcRecovery: stale pending` | Live owner generation differs from the queued generation |
+| `ANCHOR_NOT_AVAILABLE` | `OidcRecovery: anchor missing` | Stored anchor block hash is unavailable or zero |
+| `INVALID_CONFIG` | `OidcRecovery: invalid config` | Immutable configuration violates the enrollment bounds |
+| `ALREADY_INITIALIZED` | `OidcRecovery: initialized` | Initializer called after enrollment, retirement, a key rotation or a recovery nonce advance |
 
 Owner actions can also revert with `Account: unauthorized`. Manual rotation uses
 `Account: invalid signature` for a failed ownership-acceptance check. Epoch read failures and

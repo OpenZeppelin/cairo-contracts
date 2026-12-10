@@ -22,7 +22,7 @@ PRESET_ORDER = [
     "Falcon512ShakeDirectAccountUpgradeable",
     "MetaTransactionV0",
     "MultisigAccountUpgradeable",
-    "SocialAccountUpgradeable",
+    "OidcRecoveryAccountUpgradeable",
     "UniversalDeployer",
     "VestingWallet",
 ]

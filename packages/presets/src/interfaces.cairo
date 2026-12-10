@@ -6,7 +6,7 @@ pub mod eth_account;
 pub mod falcon_512_account;
 pub mod meta_tx_v0;
 pub mod multisig_account;
-pub mod social_account;
+pub mod oidc_recovery_account;
 pub mod vesting;
 
 pub use account::{
@@ -36,8 +36,8 @@ pub use multisig_account::{
     MultisigAccountUpgradeableABI, MultisigAccountUpgradeableABIDispatcher,
     MultisigAccountUpgradeableABIDispatcherTrait,
 };
-pub use social_account::{
-    SocialAccountUpgradeableABI, SocialAccountUpgradeableABIDispatcher,
-    SocialAccountUpgradeableABIDispatcherTrait,
+pub use oidc_recovery_account::{
+    OidcRecoveryAccountUpgradeableABI, OidcRecoveryAccountUpgradeableABIDispatcher,
+    OidcRecoveryAccountUpgradeableABIDispatcherTrait,
 };
 pub use vesting::{VestingWalletABI, VestingWalletABIDispatcher, VestingWalletABIDispatcherTrait};

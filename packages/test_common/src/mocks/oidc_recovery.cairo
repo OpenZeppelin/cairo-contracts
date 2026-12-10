@@ -1,10 +1,10 @@
 use starknet::ContractAddress;
 
-pub const MOCK_VERIFIER: ContractAddress = 'MOCK_SOCIAL_VERIFIER'.try_into().unwrap();
+pub const MOCK_VERIFIER: ContractAddress = 'MOCK_OIDC_VERIFIER'.try_into().unwrap();
 
 #[starknet::contract]
 pub mod OidcRecoveryVerifierMock {
-    use openzeppelin_interfaces::social_recovery::IOidcRecoveryVerifier;
+    use openzeppelin_interfaces::oidc_recovery::IOidcRecoveryVerifier;
     use starknet::ContractAddress;
     use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
 
@@ -52,15 +52,15 @@ pub mod OidcRecoveryVerifierMock {
 
 #[starknet::contract(account)]
 #[with_components(Account, SRC5, SRC9)]
-pub mod SocialRecoveryMock {
+pub mod OidcRecoveryMock {
     use core::num::traits::Zero;
-    use openzeppelin_account::extensions::SocialRecoveryComponent;
-    use openzeppelin_account::extensions::social_recovery::SocialRecoveryComponent::ImmutableConfig;
+    use openzeppelin_account::extensions::OidcRecoveryComponent;
+    use openzeppelin_account::extensions::oidc_recovery::OidcRecoveryComponent::ImmutableConfig;
     use starknet::ContractAddress;
     use starknet::storage::{StoragePointerReadAccess, StoragePointerWriteAccess};
     use super::MOCK_VERIFIER;
 
-    component!(path: SocialRecoveryComponent, storage: social, event: SocialEvent);
+    component!(path: OidcRecoveryComponent, storage: oidc_recovery, event: OidcRecoveryEvent);
 
     impl Config of ImmutableConfig {
         const VERIFIER: ContractAddress = MOCK_VERIFIER;
@@ -74,19 +74,18 @@ pub mod SocialRecoveryMock {
     #[abi(embed_v0)]
     impl SRC5Impl = SRC5Component::SRC5Impl<ContractState>;
     #[abi(embed_v0)]
-    impl SocialRecoveryImpl =
-        SocialRecoveryComponent::SocialRecoveryImpl<ContractState>;
+    impl OidcRecoveryImpl = OidcRecoveryComponent::OidcRecoveryImpl<ContractState>;
     #[abi(embed_v0)]
-    impl PublicKeyImpl = SocialRecoveryComponent::PublicKeyImpl<ContractState>;
+    impl PublicKeyImpl = OidcRecoveryComponent::PublicKeyImpl<ContractState>;
     #[abi(embed_v0)]
     impl PublicKeyCamelImpl =
-        SocialRecoveryComponent::PublicKeyCamelImpl<ContractState>;
-    impl SocialInitializer = SocialRecoveryComponent::Initializer<ContractState>;
+        OidcRecoveryComponent::PublicKeyCamelImpl<ContractState>;
+    impl OidcRecoveryInitializer = OidcRecoveryComponent::Initializer<ContractState>;
 
     #[storage]
     struct Storage {
         #[substorage(v0)]
-        social: SocialRecoveryComponent::Storage,
+        oidc_recovery: OidcRecoveryComponent::Storage,
         delegate: ContractAddress,
         delegated_generation: u64,
         delegated_value: felt252,
@@ -96,21 +95,21 @@ pub mod SocialRecoveryMock {
     #[derive(Drop, starknet::Event)]
     enum Event {
         #[flat]
-        SocialEvent: SocialRecoveryComponent::Event,
+        OidcRecoveryEvent: OidcRecoveryComponent::Event,
     }
 
     #[constructor]
     fn constructor(ref self: ContractState, identity: felt252) {
         self.account.initializer(0);
         self.src9.initializer();
-        self.social.initializer(identity);
+        self.oidc_recovery.initializer(identity);
     }
 
     // Test fixture for a narrowly scoped grant. Delegates can only write the mock's own value.
     #[external(v0)]
     fn grant_delegate(ref self: ContractState, delegate: ContractAddress) {
         self.account.assert_only_self();
-        let (_, generation, _, _) = self.social.recovery_state();
+        let (_, generation, _, _) = self.oidc_recovery.recovery_state();
         self.delegate.write(delegate);
         self.delegated_generation.write(generation);
     }
@@ -119,7 +118,7 @@ pub mod SocialRecoveryMock {
     fn write_delegated_value(ref self: ContractState, value: felt252) {
         let caller = starknet::get_caller_address();
         assert(!caller.is_zero() && caller == self.delegate.read(), 'Mock: wrong delegate');
-        let (_, generation, _, _) = self.social.recovery_state();
+        let (_, generation, _, _) = self.oidc_recovery.recovery_state();
         assert(self.delegated_generation.read() == generation, 'Mock: stale delegation');
         self.delegated_value.write(value);
     }

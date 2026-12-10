@@ -1,4 +1,4 @@
-mod social_account_v2;
+mod oidc_recovery_account_v2;
 mod test_account;
 mod test_erc1155;
 mod test_erc20;
@@ -10,6 +10,6 @@ mod test_falcon_512_accounts;
 mod test_falcon_512_migration;
 mod test_meta_tx_v0;
 mod test_multisig_account;
-mod test_social_account;
+mod test_oidc_recovery_account;
 mod test_universal_deployer;
 mod test_vesting;

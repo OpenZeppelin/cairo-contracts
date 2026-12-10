@@ -67,7 +67,7 @@ pub(crate) fn coarse_expiry(exp: u64) -> u64 {
 /// addresses in `crate::config`. A new verifier version is a new contract at a new address.
 #[starknet::contract]
 pub mod OidcRecoveryVerifier {
-    use openzeppelin_interfaces::social_recovery::IOidcRecoveryVerifier;
+    use openzeppelin_interfaces::oidc_recovery::IOidcRecoveryVerifier;
     use starknet::syscalls::send_message_to_l1_syscall;
     use starknet::{ContractAddress, SyscallResultTrait, get_caller_address, get_tx_info};
     use crate::config::{JWK_REGISTRY, PROVER_EXECUTOR};

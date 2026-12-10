@@ -120,7 +120,7 @@ Forward-port release fixes and the final changelog to `main` when needed.
 Before declaring the production verifier, replace `JWK_REGISTRY` and `PROVER_EXECUTOR` in
 [`config.cairo`](packages/oidc/src/config.cairo) with the target network's qualified registry and
 deployed executor addresses. Deploy that verifier, then replace `OIDC_RECOVERY_VERIFIER_PLACEHOLDER`
-in [`social_account.cairo`](packages/presets/src/social_account.cairo) before declaring an
+in [`oidc_recovery_account.cairo`](packages/presets/src/oidc_recovery_account.cairo) before declaring an
 enrollment class. Rebuild and verify the configured artifacts for each network before declaration.
 These steps apply whether one wallet operator serves many dApps or an integrator deploys for its
 own dApp. Publish the registry administrator of the pinned registry with the addresses.
@@ -130,7 +130,7 @@ even when their classes are retired from new enrollment. A different enrollment 
 different account address from the same identity. See the [verifier deployment notes](packages/oidc/README.md#release-gate).
 
 `openzeppelin_interfaces` is versioned independently, and the published 2.2.0 has no
-`social_recovery` module. The workspace `path` dependencies hide this locally. The release that
+`oidc_recovery` module. The workspace `path` dependencies hide this locally. The release that
 ships social login must publish a new `openzeppelin_interfaces` version and raise the minimum
 `openzeppelin_interfaces` requirement to that version in
 [`packages/account/Scarb.toml`](packages/account/Scarb.toml),

@@ -1,17 +1,17 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (presets/src/social_account.cairo)
+// OpenZeppelin Contracts for Cairo v4.0.1 (presets/src/oidc_recovery_account.cairo)
 
-/// # Social Account Preset
+/// # OIDC Recovery Account Preset
 ///
 /// An upgradeable Stark account with SRC9 outside execution and proof-authorized owner recovery.
 /// Deploy through the UDC with the identity as both salt and constructor calldata and with
 /// `not_from_zero = false`. Until the first recovery installs an owner, native validation and
 /// SRC9 reject all signatures.
 #[starknet::contract(account)]
-pub mod SocialAccountUpgradeable {
+pub mod OidcRecoveryAccountUpgradeable {
     use openzeppelin_account::AccountComponent;
-    use openzeppelin_account::extensions::social_recovery::SocialRecoveryComponent::ImmutableConfig;
-    use openzeppelin_account::extensions::{SRC9Component, SocialRecoveryComponent};
+    use openzeppelin_account::extensions::oidc_recovery::OidcRecoveryComponent::ImmutableConfig;
+    use openzeppelin_account::extensions::{OidcRecoveryComponent, SRC9Component};
     use openzeppelin_interfaces::upgrades::IUpgradeable;
     use openzeppelin_introspection::src5::SRC5Component;
     use openzeppelin_upgrades::UpgradeableComponent;
@@ -21,7 +21,7 @@ pub mod SocialAccountUpgradeable {
     component!(path: SRC5Component, storage: src5, event: SRC5Event);
     component!(path: SRC9Component, storage: src9, event: SRC9Event);
     component!(path: UpgradeableComponent, storage: upgradeable, event: UpgradeableEvent);
-    component!(path: SocialRecoveryComponent, storage: social_recovery, event: SocialRecoveryEvent);
+    component!(path: OidcRecoveryComponent, storage: oidc_recovery, event: OidcRecoveryEvent);
 
     /// Development placeholder. Replace with the deployed immutable V1 verifier before declaring
     /// the enrollment class.
@@ -31,7 +31,7 @@ pub mod SocialAccountUpgradeable {
 
     /// Delays subsequent recovery by 48 hours with a seven-day finalization window and caps
     /// proof age at 1,000 blocks.
-    pub impl SocialRecoveryConfig of ImmutableConfig {
+    pub impl OidcRecoveryConfig of ImmutableConfig {
         const VERIFIER: ContractAddress = OIDC_RECOVERY_VERIFIER_PLACEHOLDER;
         const RECOVERY_DELAY: u64 = 172800;
         const FINALIZE_WINDOW: u64 = 604800;
@@ -50,17 +50,16 @@ pub mod SocialAccountUpgradeable {
     #[abi(embed_v0)]
     impl SRC5Impl = SRC5Component::SRC5Impl<ContractState>;
 
-    // The social setters are the only exposed owner-key setters.
+    // The component's setters are the only exposed owner-key setters.
     #[abi(embed_v0)]
-    impl PublicKeyImpl = SocialRecoveryComponent::PublicKeyImpl<ContractState>;
+    impl PublicKeyImpl = OidcRecoveryComponent::PublicKeyImpl<ContractState>;
     #[abi(embed_v0)]
     impl PublicKeyCamelImpl =
-        SocialRecoveryComponent::PublicKeyCamelImpl<ContractState>;
+        OidcRecoveryComponent::PublicKeyCamelImpl<ContractState>;
     #[abi(embed_v0)]
-    impl SocialRecoveryImpl =
-        SocialRecoveryComponent::SocialRecoveryImpl<ContractState>;
-    impl SocialRecoveryInitializer = SocialRecoveryComponent::Initializer<ContractState>;
-    impl SocialRecoveryInternalImpl = SocialRecoveryComponent::InternalImpl<ContractState>;
+    impl OidcRecoveryImpl = OidcRecoveryComponent::OidcRecoveryImpl<ContractState>;
+    impl OidcRecoveryInitializer = OidcRecoveryComponent::Initializer<ContractState>;
+    impl OidcRecoveryInternalImpl = OidcRecoveryComponent::InternalImpl<ContractState>;
 
     // SRC9
     #[abi(embed_v0)]
@@ -82,7 +81,7 @@ pub mod SocialAccountUpgradeable {
         #[substorage(v0)]
         pub upgradeable: UpgradeableComponent::Storage,
         #[substorage(v0)]
-        pub social_recovery: SocialRecoveryComponent::Storage,
+        pub oidc_recovery: OidcRecoveryComponent::Storage,
     }
 
     #[event]
@@ -97,7 +96,7 @@ pub mod SocialAccountUpgradeable {
         #[flat]
         UpgradeableEvent: UpgradeableComponent::Event,
         #[flat]
-        SocialRecoveryEvent: SocialRecoveryComponent::Event,
+        OidcRecoveryEvent: OidcRecoveryComponent::Event,
     }
 
     /// Enrolls a nonzero identity and emits `OwnerAdded(0)` while awaiting the first proof.
@@ -106,7 +105,7 @@ pub mod SocialAccountUpgradeable {
         // Constructor-only initialization with no signer installed.
         self.account.initializer(0);
         self.src9.initializer();
-        self.social_recovery.initializer(identity);
+        self.oidc_recovery.initializer(identity);
     }
 
     #[abi(embed_v0)]
@@ -117,7 +116,7 @@ pub mod SocialAccountUpgradeable {
             // Upgrades require an owner-authorized self-call.
             self.account.assert_only_self();
             // Invalidate before replacing the class and emitting Upgraded.
-            self.social_recovery._invalidate_authorizations();
+            self.oidc_recovery._invalidate_authorizations();
             self.upgradeable.upgrade(new_class_hash);
         }
     }

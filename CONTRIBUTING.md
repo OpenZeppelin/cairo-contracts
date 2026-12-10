@@ -128,7 +128,7 @@ snforge test --workspace --coverage
 cat packages/*/coverage/coverage.lcov > coverage.lcov
 ```
 
-The `openzeppelin_oidc` tests, including its end-to-end social account tests, read test vectors
+The `openzeppelin_oidc` tests, including its end-to-end OIDC recovery account tests, read test vectors
 that are not committed; the first command generates them with the Python 3 standard library.
 
 Run the [Falcon checks](#falcon-verification-sources) as well when modifying the account,
@@ -176,7 +176,7 @@ python3 scripts/generate_class_hashes.py
 
 The script builds the `openzeppelin_presets` release artifacts and prints the `CLASS_HASH_SCARB_VERSION` and `CLASS_HASHES` constants for every current preset. Copy them into the corresponding `content/contracts-cairo/<version>/utils/constants.js` file in the documentation repository and update the preset table when its entries change. Pass `--no-build` to reuse existing release artifacts.
 
-For `SocialAccountUpgradeable`, replace the development verifier address before publishing an enrollment class. Maintain the published enrollment class hashes per network as an append-only list so wallets can still derive addresses enrolled with older classes.
+For `OidcRecoveryAccountUpgradeable`, replace the development verifier address before publishing an enrollment class. Maintain the published enrollment class hashes per network as an append-only list so wallets can still derive addresses enrolled with older classes.
 
 ### Testing package API documentation
 

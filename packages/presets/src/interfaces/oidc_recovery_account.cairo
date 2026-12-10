@@ -2,9 +2,9 @@ use openzeppelin_interfaces::src9::OutsideExecution;
 use starknet::ClassHash;
 use starknet::account::Call;
 
-/// Complete external interface for the upgradeable social recovery account.
+/// Complete external interface for the upgradeable OIDC recovery account.
 #[starknet::interface]
-pub trait SocialAccountUpgradeableABI<TState> {
+pub trait OidcRecoveryAccountUpgradeableABI<TState> {
     // ISRC6
     /// Executes calls in order when invoked directly by the protocol with a valid version.
     fn __execute__(self: @TState, calls: Array<Call>);
@@ -46,7 +46,7 @@ pub trait SocialAccountUpgradeableABI<TState> {
     /// Compatibility alias for `set_public_key`.
     fn setPublicKey(ref self: TState, newPublicKey: felt252, signature: Span<felt252>);
 
-    // ISocialRecovery
+    // IOidcRecovery
     /// Accepts a matching recovery proof fact and a new-key signature before `valid_until`.
     /// Installs the first key immediately or queues a replacement.
     fn recover_owner(
@@ -56,7 +56,7 @@ pub trait SocialAccountUpgradeableABI<TState> {
     fn finalize_recovery(ref self: TState, new_key: felt252);
     /// Requires a self-call. Clears the queue and invalidates outstanding proof authorizations.
     fn cancel_recovery(ref self: TState);
-    /// Requires a self-call. Permanently disables social recovery and preserves the installed key.
+    /// Requires a self-call. Permanently disables OIDC recovery and preserves the installed key.
     fn retire_recovery(ref self: TState);
     /// Returns `(identity, generation, recovery_nonce, anchor_block)`.
     fn recovery_state(self: @TState) -> (felt252, u64, u64, u64);

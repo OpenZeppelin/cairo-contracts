@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (interfaces/src/account/social_recovery.cairo)
+// OpenZeppelin Contracts for Cairo v4.0.1 (interfaces/src/account/oidc_recovery.cairo)
 
 use starknet::ContractAddress;
 
-/// SRC5 interface ID for ISocialRecovery.
-pub const ISOCIAL_RECOVERY_ID: felt252 =
+/// SRC5 interface ID for IOidcRecovery.
+pub const IOIDC_RECOVERY_ID: felt252 =
     0x3ebdadc1e96b4e5e0aa351d0b203acc1e3f859be41a39d5416b462c7270af4f;
 
 /// Permissionless owner recovery and owner-authorized management for a single-key account.
 #[starknet::interface]
-pub trait ISocialRecovery<TState> {
+pub trait IOidcRecovery<TState> {
     /// Anyone may submit a matching proof fact before `valid_until` with the new key's
     /// two-felt acceptance signature. First installation and zero-delay recovery emit
-    /// `SocialOwnerRecovered`. Delayed recovery replaces any unfinalized pending entry, ready or
-    /// expired, and emits `SocialRecoveryQueued` with its earliest finalization time.
+    /// `OidcOwnerRecovered`. Delayed recovery replaces any unfinalized pending entry, ready or
+    /// expired, and emits `OidcRecoveryQueued` with its earliest finalization time.
     fn recover_owner(
         ref self: TState, new_key: felt252, valid_until: u64, acceptance: Span<felt252>,
     );
     /// Anyone may install the named queued key within its inclusive window while its generation
-    /// and verifier epoch are current. Emits `SocialOwnerRecovered`.
+    /// and verifier epoch are current. Emits `OidcOwnerRecovered`.
     fn finalize_recovery(ref self: TState, new_key: felt252);
     /// Clears the queue and invalidates outstanding recovery authorizations; the owner key stays
     /// installed. Only callable by the account itself.
     fn cancel_recovery(ref self: TState);
-    /// Permanently disables social recovery. Only callable by the account itself.
+    /// Permanently disables OIDC recovery. Only callable by the account itself.
     fn retire_recovery(ref self: TState);
     /// Returns `(identity, generation, recovery_nonce, anchor_block)`.
     fn recovery_state(self: @TState) -> (felt252, u64, u64, u64);

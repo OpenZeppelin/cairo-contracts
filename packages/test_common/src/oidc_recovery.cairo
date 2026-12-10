@@ -1,8 +1,6 @@
 use core::poseidon::poseidon_hash_span;
 use openzeppelin_interfaces::accounts::{IPublicKeyDispatcher, IPublicKeyDispatcherTrait};
-use openzeppelin_interfaces::social_recovery::{
-    ISocialRecoveryDispatcher, ISocialRecoveryDispatcherTrait,
-};
+use openzeppelin_interfaces::oidc_recovery::{IOidcRecoveryDispatcher, IOidcRecoveryDispatcherTrait};
 use openzeppelin_testing::signing::{SerializedSigning, StarkKeyPair};
 use openzeppelin_testing::{EventSpyExt, EventSpyQueue, ExpectedEvent, declare_and_deploy_at};
 use snforge_std::{Event, EventsFilterTrait, start_cheat_proof_facts};
@@ -11,7 +9,7 @@ use starknet::account::Call;
 use starknet::syscalls::call_contract_syscall;
 
 pub const CHAIN_ID: felt252 = 'SN_SEPOLIA';
-pub const IDENTITY: felt252 = 'social identity';
+pub const IDENTITY: felt252 = 'oidc identity';
 
 /// Proof facts format version written by the protocol (`'PROOF1'` or `'PROOF2'`).
 pub const PROOF_VERSION: felt252 = 'PROOF1';
@@ -56,7 +54,7 @@ pub impl RecoveryMessageImpl of RecoveryMessageTrait {
     fn acceptance(self: RecoveryMessage, key: StarkKeyPair) -> Span<felt252> {
         let digest = poseidon_hash_span(
             array![
-                'OZ_SOCIAL_ACCEPT_V1', self.chain_id, self.account.into(), self.generation.into(),
+                'OZ_OIDC_ACCEPT_V1', self.chain_id, self.account.into(), self.generation.into(),
                 self.nonce.into(), self.current_key, self.new_key,
             ]
                 .span(),
@@ -75,7 +73,7 @@ pub impl RecoveryMessageImpl of RecoveryMessageTrait {
     /// Injects the fact and submits it with a signature from the supplied device.
     fn recover(self: RecoveryMessage, key: StarkKeyPair, base: u64, base_hash: felt252) {
         self.set_proof(base, base_hash);
-        let account = ISocialRecoveryDispatcher { contract_address: self.account };
+        let account = IOidcRecoveryDispatcher { contract_address: self.account };
         account.recover_owner(self.new_key, self.valid_until, self.acceptance(key));
     }
 
@@ -94,8 +92,8 @@ pub fn message_for(
     valid_until: u64,
     epoch: u64,
 ) -> RecoveryMessage {
-    let social = ISocialRecoveryDispatcher { contract_address: account };
-    let (identity, generation, nonce, _) = social.recovery_state();
+    let recovery = IOidcRecoveryDispatcher { contract_address: account };
+    let (identity, generation, nonce, _) = recovery.recovery_state();
     let current_key = IPublicKeyDispatcher { contract_address: account }.get_public_key();
     RecoveryMessage {
         verifier,
@@ -176,15 +174,15 @@ pub fn owner_removed(key: felt252) -> Event {
 
 /// Returns the expected event for a completed proof-authorized rotation.
 pub fn recovered(key: felt252, generation: u64) -> Event {
-    event(selector!("SocialOwnerRecovered")).key(key).data(generation)
+    event(selector!("OidcOwnerRecovered")).key(key).data(generation)
 }
 
 /// Returns the expected delayed-recovery event.
 pub fn queued(key: felt252, ready_at: u64) -> Event {
-    event(selector!("SocialRecoveryQueued")).key(key).data(ready_at)
+    event(selector!("OidcRecoveryQueued")).key(key).data(ready_at)
 }
 
 /// Returns the expected cancellation event.
 pub fn canceled() -> Event {
-    event(selector!("SocialRecoveryCanceled"))
+    event(selector!("OidcRecoveryCanceled"))
 }

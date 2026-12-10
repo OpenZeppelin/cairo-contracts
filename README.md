@@ -126,10 +126,10 @@ versions.
 
 ### Social login (unreleased)
 
-[`SocialRecoveryComponent`](packages/account/README.md#social-recovery) adds Google ID token
-recovery to single-key Stark accounts. [`SocialAccountUpgradeable`](packages/presets/README.md#social-account)
+[`OidcRecoveryComponent`](packages/account/README.md#oidc-recovery) adds Google ID token
+recovery to single-key Stark accounts. [`OidcRecoveryAccountUpgradeable`](packages/presets/README.md#oidc-recovery-account)
 combines it with SRC9 and class upgrades. The shared
-[`ISocialRecovery` and `IOidcRecoveryVerifier` interfaces](packages/interfaces/src/account/social_recovery.cairo)
+[`IOidcRecovery` and `IOidcRecoveryVerifier` interfaces](packages/interfaces/src/account/oidc_recovery.cairo)
 cover settlement and token verification. See the [verifier package](packages/oidc/README.md)
 for the V1 wire format and trust model.
 

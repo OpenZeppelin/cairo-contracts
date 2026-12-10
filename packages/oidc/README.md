@@ -1,8 +1,8 @@
 ## OIDC Recovery Verifier
 
 This package provides the immutable verifier that authorizes social login recovery for
-`SocialAccountUpgradeable` (in `openzeppelin_presets`) and other hosts of
-`SocialRecoveryComponent` (in `openzeppelin_account`). Add `openzeppelin_oidc` as a separate
+`OidcRecoveryAccountUpgradeable` (in `openzeppelin_presets`) and other hosts of
+`OidcRecoveryComponent` (in `openzeppelin_account`). Add `openzeppelin_oidc` as a separate
 dependency when deploying the verifier or executor. Account hosts use the shared verifier ABI
 from `openzeppelin_interfaces` and settle proof facts without a Garaga dependency.
 
@@ -10,7 +10,7 @@ from `openzeppelin_interfaces` and settle proof facts without a Garaga dependenc
   proves it locally in a SNIP-36 virtual transaction sent through that executor. It verifies a
   Google RS256 ID token against the issuer-key registry and emits one L2-to-L1 message to address
   zero, attesting a key transition for one account. Its public interface is
-  `openzeppelin_interfaces::social_recovery::IOidcRecoveryVerifier`.
+  `openzeppelin_interfaces::oidc_recovery::IOidcRecoveryVerifier`.
 - `ProverExecutor` is the keyless account that sends that transaction. It accepts one call with the
   `prove_oidc_recovery` selector and a transaction-supplied target address. It requires V3 or query
   V3, nonempty resource bounds, zero prices and zero tip. Execution requires caller address zero.
@@ -111,7 +111,7 @@ Both contracts have no storage, no constructor arguments, no owner and no upgrad
 
 ### Release gate
 
-The verifier pins the registry and executor addresses, and the social account preset pins the
+The verifier pins the registry and executor addresses, and the OIDC recovery account preset pins the
 verifier address, as compile-time constants. The checked-in values are development
 placeholders:
 
@@ -119,7 +119,7 @@ placeholders:
 | --- | --- | --- |
 | `JWK_REGISTRY` | [`config.cairo`](src/config.cairo) | The qualified issuer-key registry of the target network |
 | `PROVER_EXECUTOR` | [`config.cairo`](src/config.cairo) | The deployed `ProverExecutor` |
-| `OIDC_RECOVERY_VERIFIER_PLACEHOLDER` | [`social_account.cairo`](../presets/src/social_account.cairo) | The deployed `OidcRecoveryVerifier` |
+| `OIDC_RECOVERY_VERIFIER_PLACEHOLDER` | [`oidc_recovery_account.cairo`](../presets/src/oidc_recovery_account.cairo) | The deployed `OidcRecoveryVerifier` |
 
 Deploy the registry and executor first. Replace both verifier pins before declaring the verifier.
 Deploy it and replace the preset's verifier pin before declaring the enrollment class. A different
@@ -157,7 +157,7 @@ can link other known Google subjects to their onchain identity commitments.
 | `valid_until` | `exp - exp % 900` in seconds. Settlement requires `block_timestamp < valid_until`. |
 | Message payload | `['OZ_OIDC_REC_V1', chain_id, account, identity, generation, recovery_nonce, current_key, new_key, anchor, valid_until, revocation_epoch]` |
 | Expected proof fact | `H([verifier, 0, 11] ++ payload)` for the pinned verifier, zero recipient and 11-felt payload |
-| Recovery acceptance | Stark signature `[r, s]` from `new_key` over `H(['OZ_SOCIAL_ACCEPT_V1', chain_id, account, generation, recovery_nonce, current_key, new_key])` |
+| Recovery acceptance | Stark signature `[r, s]` from `new_key` over `H(['OZ_OIDC_ACCEPT_V1', chain_id, account, generation, recovery_nonce, current_key, new_key])` |
 
 The account expects a SNIP-36 envelope ordered as `proof_version`, `program_variant`,
 `program_hash`, `output_version`, `base_block`, `base_block_hash`, `config_hash`, `message_hashes`.
@@ -237,8 +237,8 @@ and both executor entry points use only `range_check`.
 ### Tests and vectors
 
 The tests under `src/tests` deploy the real executor, verifier and a registry fixture at the
-pinned addresses, and run end-to-end first installation and delayed recovery on the real social
-account preset.
+pinned addresses, and run end-to-end first installation and delayed recovery on the real OIDC
+recovery account preset.
 
 The test vectors in `tests/vectors` are not committed. Generate them before running the tests:
 

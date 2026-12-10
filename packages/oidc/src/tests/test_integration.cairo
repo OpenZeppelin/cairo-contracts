@@ -2,7 +2,7 @@
 // OpenZeppelin Contracts for Cairo v4.0.1 (oidc/src/tests/test_integration.cairo)
 
 //! End-to-end recovery: locally signed tokens go through the real executor and verifier, and the
-//! emitted messages, as proof facts, drive the real social account preset through first
+//! emitted messages, as proof facts, drive the real OIDC recovery account preset through first
 //! installation and a delayed recovery.
 //!
 //! The verifier is deployed at the preset's configured verifier address and every settlement
@@ -13,11 +13,11 @@ use core::poseidon::poseidon_hash_span;
 use openzeppelin_interfaces::accounts::{
     IPublicKeyDispatcher, IPublicKeyDispatcherTrait, ISRC6Dispatcher, ISRC6DispatcherTrait,
 };
-use openzeppelin_interfaces::social_recovery::{
-    ISocialRecoveryDispatcher, ISocialRecoveryDispatcherTrait, ISocialRecoverySafeDispatcher,
-    ISocialRecoverySafeDispatcherTrait,
+use openzeppelin_interfaces::oidc_recovery::{
+    IOidcRecoveryDispatcher, IOidcRecoveryDispatcherTrait, IOidcRecoverySafeDispatcher,
+    IOidcRecoverySafeDispatcherTrait,
 };
-use openzeppelin_presets::social_account::SocialAccountUpgradeable::SocialRecoveryConfig;
+use openzeppelin_presets::oidc_recovery_account::OidcRecoveryAccountUpgradeable::OidcRecoveryConfig;
 use openzeppelin_testing::constants::stark::{KEY_PAIR, KEY_PAIR_2};
 use openzeppelin_testing::declare_and_deploy_at;
 use openzeppelin_testing::signing::{SerializedSigning, StarkKeyPair};
@@ -31,9 +31,9 @@ use crate::verifier::Transition;
 use super::common::{calldata, deploy_with_verifier_at, fixture, prove_through_executor, token};
 
 /// The verifier the preset settles against, whatever its configured value.
-const VERIFIER: ContractAddress = SocialRecoveryConfig::VERIFIER;
-const RECOVERY_DELAY: u64 = SocialRecoveryConfig::RECOVERY_DELAY;
-const FINALIZE_WINDOW: u64 = SocialRecoveryConfig::FINALIZE_WINDOW;
+const VERIFIER: ContractAddress = OidcRecoveryConfig::VERIFIER;
+const RECOVERY_DELAY: u64 = OidcRecoveryConfig::RECOVERY_DELAY;
+const FINALIZE_WINDOW: u64 = OidcRecoveryConfig::FINALIZE_WINDOW;
 const ACCOUNT: ContractAddress = 0x50c1a1;
 const CHAIN: felt252 = 83;
 const VALID_UNTIL: u64 = 3600;
@@ -102,7 +102,7 @@ fn acceptance(
 ) -> Span<felt252> {
     let digest = poseidon_hash_span(
         array![
-            'OZ_SOCIAL_ACCEPT_V1', CHAIN, ACCOUNT.into(), generation.into(), recovery_nonce.into(),
+            'OZ_OIDC_ACCEPT_V1', CHAIN, ACCOUNT.into(), generation.into(), recovery_nonce.into(),
             current_key, signer.public_key,
         ]
             .span(),
@@ -134,7 +134,7 @@ fn setup() -> Span<felt252> {
     deploy_with_verifier_at(VERIFIER);
     let payload = prove("enrollment", enrollment());
     let identity = *payload.at(3);
-    declare_and_deploy_at("SocialAccountUpgradeable", ACCOUNT, array![identity]);
+    declare_and_deploy_at("OidcRecoveryAccountUpgradeable", ACCOUNT, array![identity]);
     start_cheat_chain_id(ACCOUNT, CHAIN);
     start_cheat_block_number(ACCOUNT, CURRENT_BLOCK);
     start_cheat_block_timestamp(ACCOUNT, INSTALL_TIME);
@@ -145,7 +145,7 @@ fn setup() -> Span<felt252> {
 fn install_first_owner() -> Span<felt252> {
     let payload = setup();
     set_proof_facts(BASE_BLOCK, BASE_BLOCK_HASH, fact(VERIFIER, payload));
-    ISocialRecoveryDispatcher { contract_address: ACCOUNT }
+    IOidcRecoveryDispatcher { contract_address: ACCOUNT }
         .recover_owner(KEY_PAIR().public_key, VALID_UNTIL, acceptance(KEY_PAIR(), 0, 0, 0));
     payload
 }
@@ -174,7 +174,7 @@ fn test_verifier_message_installs_first_owner() {
     assert_eq!(
         IPublicKeyDispatcher { contract_address: ACCOUNT }.get_public_key(), KEY_PAIR().public_key,
     );
-    let state = ISocialRecoveryDispatcher { contract_address: ACCOUNT }.recovery_state();
+    let state = IOidcRecoveryDispatcher { contract_address: ACCOUNT }.recovery_state();
     assert_eq!(state, (*payload.at(3), 1, 1, CURRENT_BLOCK));
     assert!(signs(KEY_PAIR()));
 }
@@ -183,7 +183,7 @@ fn test_verifier_message_installs_first_owner() {
 #[feature("safe_dispatcher")]
 fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
     let enrollment_payload = install_first_owner();
-    let account = ISocialRecoveryDispatcher { contract_address: ACCOUNT };
+    let account = IOidcRecoveryDispatcher { contract_address: ACCOUNT };
     let old = KEY_PAIR();
     let new = KEY_PAIR_2();
 
@@ -209,11 +209,11 @@ fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
     assert_eq!(*payload.at(8), ANCHOR);
 
     // The enrollment message no longer matches the installed state.
-    let safe = ISocialRecoverySafeDispatcher { contract_address: ACCOUNT };
+    let safe = IOidcRecoverySafeDispatcher { contract_address: ACCOUNT };
     let accept = acceptance(new, generation, recovery_nonce, old.public_key);
     set_proof_facts(RECOVERY_BASE_BLOCK, ANCHOR, fact(VERIFIER, enrollment_payload));
     let err = safe.recover_owner(new.public_key, VALID_UNTIL, accept).unwrap_err();
-    assert_eq!(*err.at(0), 'SocialRecovery: fact mismatch');
+    assert_eq!(*err.at(0), 'OidcRecovery: fact mismatch');
 
     set_proof_facts(RECOVERY_BASE_BLOCK, ANCHOR, fact(VERIFIER, payload));
     account.recover_owner(new.public_key, VALID_UNTIL, accept);
@@ -233,7 +233,7 @@ fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
     start_cheat_block_number(ACCOUNT, RECOVERY_BLOCK + 1);
     start_cheat_block_timestamp(ACCOUNT, ready_at - 1);
     let err = safe.finalize_recovery(new.public_key).unwrap_err();
-    assert_eq!(*err.at(0), 'SocialRecovery: not ready');
+    assert_eq!(*err.at(0), 'OidcRecovery: not ready');
 
     // Finalization in the next block, at the end of the delay, moves the anchor to that block.
     let finalize_block = RECOVERY_BLOCK + 2;
@@ -255,24 +255,24 @@ fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
 fn test_mismatched_messages_are_rejected_by_the_account() {
     let payload = setup();
     let new_key = KEY_PAIR().public_key;
-    let account = ISocialRecoverySafeDispatcher { contract_address: ACCOUNT };
+    let account = IOidcRecoverySafeDispatcher { contract_address: ACCOUNT };
     let accept = acceptance(KEY_PAIR(), 0, 0, 0);
 
     // The same payload from any other sender, such as a verifier at another address.
     set_proof_facts(BASE_BLOCK, BASE_BLOCK_HASH, fact(PROVER_EXECUTOR, payload));
     let err = account.recover_owner(new_key, VALID_UNTIL, accept).unwrap_err();
-    assert_eq!(*err.at(0), 'SocialRecovery: fact mismatch');
+    assert_eq!(*err.at(0), 'OidcRecovery: fact mismatch');
 
     // The exact token expiry instead of its coarse bucket.
     set_proof_facts(BASE_BLOCK, BASE_BLOCK_HASH, fact(VERIFIER, payload));
     let err = account.recover_owner(new_key, VALID_UNTIL + 1, accept).unwrap_err();
-    assert_eq!(*err.at(0), 'SocialRecovery: fact mismatch');
+    assert_eq!(*err.at(0), 'OidcRecovery: fact mismatch');
 
     // An emergency revocation after proving moves the live epoch away from the proven one. The
     // epoch only increases, so this probe comes last.
     store(JWK_REGISTRY, selector!("epoch"), array![38].span());
     let err = account.recover_owner(new_key, VALID_UNTIL, accept).unwrap_err();
-    assert_eq!(*err.at(0), 'SocialRecovery: fact mismatch');
+    assert_eq!(*err.at(0), 'OidcRecovery: fact mismatch');
 
     // Nothing was installed.
     assert_eq!(IPublicKeyDispatcher { contract_address: ACCOUNT }.get_public_key(), 0);
@@ -282,7 +282,7 @@ fn test_mismatched_messages_are_rejected_by_the_account() {
 #[feature("safe_dispatcher")]
 fn test_settlement_at_the_coarse_expiry_is_rejected() {
     let payload = setup();
-    let account = ISocialRecoverySafeDispatcher { contract_address: ACCOUNT };
+    let account = IOidcRecoverySafeDispatcher { contract_address: ACCOUNT };
     // A later block whose timestamp is the coarse expiry; the proof base is 11 blocks behind.
     start_cheat_block_number(ACCOUNT, CURRENT_BLOCK + 1);
     start_cheat_block_timestamp(ACCOUNT, VALID_UNTIL);
@@ -290,6 +290,6 @@ fn test_settlement_at_the_coarse_expiry_is_rejected() {
     let err = account
         .recover_owner(KEY_PAIR().public_key, VALID_UNTIL, acceptance(KEY_PAIR(), 0, 0, 0))
         .unwrap_err();
-    assert_eq!(*err.at(0), 'SocialRecovery: token expired');
+    assert_eq!(*err.at(0), 'OidcRecovery: token expired');
     assert_eq!(IPublicKeyDispatcher { contract_address: ACCOUNT }.get_public_key(), 0);
 }

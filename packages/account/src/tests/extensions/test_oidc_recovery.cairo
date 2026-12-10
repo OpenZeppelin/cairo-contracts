@@ -2,12 +2,10 @@ use openzeppelin_interfaces::accounts::{
     IPublicKeyCamelDispatcher, IPublicKeyCamelDispatcherTrait, IPublicKeyDispatcher,
     IPublicKeyDispatcherTrait,
 };
-use openzeppelin_interfaces::social_recovery::{
-    ISocialRecoveryDispatcher, ISocialRecoveryDispatcherTrait,
-};
+use openzeppelin_interfaces::oidc_recovery::{IOidcRecoveryDispatcher, IOidcRecoveryDispatcherTrait};
 use openzeppelin_test_common::account::get_accept_ownership_signature;
-use openzeppelin_test_common::mocks::social_recovery::MOCK_VERIFIER;
-use openzeppelin_test_common::social_recovery::{
+use openzeppelin_test_common::mocks::oidc_recovery::MOCK_VERIFIER;
+use openzeppelin_test_common::oidc_recovery::{
     CHAIN_ID, IDENTITY, PROOF_VERSION, RecoveryMessage, RecoveryMessageTrait,
     VIRTUAL_OS_CONFIG_HASH, VIRTUAL_OS_PROGRAM_HASH, assert_events, assert_rejected, block_hash,
     call, deploy_verifier, message_for, owner_added, owner_removed, proof_facts, recovered,
@@ -23,7 +21,7 @@ use snforge_std::{
 };
 use starknet::syscalls::call_contract_syscall;
 use starknet::{ContractAddress, SyscallResultTrait};
-use crate::extensions::social_recovery::SocialRecoveryComponent::{Errors, ImmutableConfig};
+use crate::extensions::oidc_recovery::OidcRecoveryComponent::{Errors, ImmutableConfig};
 
 /// A proof version outside the protocol's admitted set (`'PROOF1'`, `'PROOF2'`).
 const UNSUPPORTED_PROOF_VERSION: felt252 = 'PROOF_UNSUPPORTED';
@@ -46,20 +44,20 @@ impl ZeroVerifierConfig of ImmutableConfig {
     const MAX_PROOF_AGE_BLOCKS: u64 = 10;
 }
 
-fn setup() -> ISocialRecoveryDispatcher {
+fn setup() -> IOidcRecoveryDispatcher {
     deploy_verifier(MOCK_VERIFIER);
-    declare_and_deploy_at("SocialRecoveryMock", ADDRESS, array![IDENTITY]);
+    declare_and_deploy_at("OidcRecoveryMock", ADDRESS, array![IDENTITY]);
     start_cheat_block_number_global(100);
     start_cheat_block_timestamp_global(100);
     start_cheat_chain_id_global(CHAIN_ID);
-    ISocialRecoveryDispatcher { contract_address: ADDRESS }
+    IOidcRecoveryDispatcher { contract_address: ADDRESS }
 }
 
 fn first_message(new_key: felt252) -> RecoveryMessage {
     message_for(ADDRESS, MOCK_VERIFIER, new_key, 0, EXPIRY, 0)
 }
 
-fn install_first() -> ISocialRecoveryDispatcher {
+fn install_first() -> IOidcRecoveryDispatcher {
     let account = setup();
     first_message(KEY_PAIR().public_key).recover(KEY_PAIR(), 90, block_hash(90));
     account
@@ -77,31 +75,31 @@ fn test_valid_config_boundaries() {
 }
 
 #[test]
-#[should_panic(expected: 'SocialRecovery: invalid config')]
+#[should_panic(expected: 'OidcRecovery: invalid config')]
 fn test_config_rejects_zero_verifier() {
     ZeroVerifierConfig::validate();
 }
 
 #[test]
-#[should_panic(expected: 'SocialRecovery: invalid config')]
+#[should_panic(expected: 'OidcRecovery: invalid config')]
 fn test_config_rejects_zero_window() {
     Config::<0, 0, 10>::validate();
 }
 
 #[test]
-#[should_panic(expected: 'SocialRecovery: invalid config')]
+#[should_panic(expected: 'OidcRecovery: invalid config')]
 fn test_config_rejects_oversized_delay() {
     Config::<0x100000001, 1, 10>::validate();
 }
 
 #[test]
-#[should_panic(expected: 'SocialRecovery: invalid config')]
+#[should_panic(expected: 'OidcRecovery: invalid config')]
 fn test_config_rejects_oversized_window() {
     Config::<0, 0x100000001, 10>::validate();
 }
 
 #[test]
-#[should_panic(expected: 'SocialRecovery: invalid config')]
+#[should_panic(expected: 'OidcRecovery: invalid config')]
 fn test_config_rejects_unusable_proof_age() {
     Config::<0, 1, 9>::validate();
 }
@@ -109,22 +107,22 @@ fn test_config_rejects_unusable_proof_age() {
 #[test]
 fn test_error_reasons_match_documented_strings() {
     // Wallets match these revert reasons, so a changed string must fail a test.
-    assert_eq!(Errors::RECOVERY_RETIRED, 'SocialRecovery: retired');
-    assert_eq!(Errors::INVALID_NEW_KEY, 'SocialRecovery: invalid new key');
-    assert_eq!(Errors::NO_PROOF_FACTS, 'SocialRecovery: no proof facts');
-    assert_eq!(Errors::MALFORMED_PROOF_FACTS, 'SocialRecovery: malformed facts');
-    assert_eq!(Errors::FACT_MISMATCH, 'SocialRecovery: fact mismatch');
-    assert_eq!(Errors::TOKEN_EXPIRED, 'SocialRecovery: token expired');
-    assert_eq!(Errors::PROOF_TOO_OLD, 'SocialRecovery: proof too old');
-    assert_eq!(Errors::INVALID_ACCEPTANCE, 'SocialRecovery: bad acceptance');
-    assert_eq!(Errors::NO_PENDING_RECOVERY, 'SocialRecovery: nothing pending');
-    assert_eq!(Errors::RECOVERY_NOT_READY, 'SocialRecovery: not ready');
-    assert_eq!(Errors::RECOVERY_EXPIRED, 'SocialRecovery: expired');
-    assert_eq!(Errors::REVOKED_SINCE_QUEUED, 'SocialRecovery: revoked');
-    assert_eq!(Errors::STALE_PENDING_RECOVERY, 'SocialRecovery: stale pending');
-    assert_eq!(Errors::ANCHOR_NOT_AVAILABLE, 'SocialRecovery: anchor missing');
-    assert_eq!(Errors::INVALID_CONFIG, 'SocialRecovery: invalid config');
-    assert_eq!(Errors::ALREADY_INITIALIZED, 'SocialRecovery: initialized');
+    assert_eq!(Errors::RECOVERY_RETIRED, 'OidcRecovery: retired');
+    assert_eq!(Errors::INVALID_NEW_KEY, 'OidcRecovery: invalid new key');
+    assert_eq!(Errors::NO_PROOF_FACTS, 'OidcRecovery: no proof facts');
+    assert_eq!(Errors::MALFORMED_PROOF_FACTS, 'OidcRecovery: malformed facts');
+    assert_eq!(Errors::FACT_MISMATCH, 'OidcRecovery: fact mismatch');
+    assert_eq!(Errors::TOKEN_EXPIRED, 'OidcRecovery: token expired');
+    assert_eq!(Errors::PROOF_TOO_OLD, 'OidcRecovery: proof too old');
+    assert_eq!(Errors::INVALID_ACCEPTANCE, 'OidcRecovery: bad acceptance');
+    assert_eq!(Errors::NO_PENDING_RECOVERY, 'OidcRecovery: nothing pending');
+    assert_eq!(Errors::RECOVERY_NOT_READY, 'OidcRecovery: not ready');
+    assert_eq!(Errors::RECOVERY_EXPIRED, 'OidcRecovery: expired');
+    assert_eq!(Errors::REVOKED_SINCE_QUEUED, 'OidcRecovery: revoked');
+    assert_eq!(Errors::STALE_PENDING_RECOVERY, 'OidcRecovery: stale pending');
+    assert_eq!(Errors::ANCHOR_NOT_AVAILABLE, 'OidcRecovery: anchor missing');
+    assert_eq!(Errors::INVALID_CONFIG, 'OidcRecovery: invalid config');
+    assert_eq!(Errors::ALREADY_INITIALIZED, 'OidcRecovery: initialized');
 }
 
 #[test]
@@ -133,7 +131,7 @@ fn test_independent_wire_and_acceptance_vectors() {
     // Generated with @scure/starknet 1.1.0, using private keys 0x1234 and 0x5678.
     let first = 0x26da8d11938b76025862be14fdb8b28438827f73e75e86f7bfa38b196951fa7;
     let second = 0x2fc9978e4a968de7ece81e58f678bc77946375f08d41f2a865f2671e1e21197;
-    let fact = 0x57994ffce58d98368e0f05791318d88b36a2c362a2ee321902916f187d540cb;
+    let fact = 0x73ba9babf8a8b7b0cd57d683492bf2ec7d9739ca5c325068a57c7a5b2ca0361;
     assert_eq!(first_message(first).fact(), fact);
     start_cheat_proof_facts(ADDRESS, proof_facts(90, block_hash(90), array![fact].span()));
     account
@@ -141,14 +139,14 @@ fn test_independent_wire_and_acceptance_vectors() {
             first,
             EXPIRY,
             array![
-                0x72a91f18b9be0f1c9fdd8422afafe1365654861fd2f10bf0168dc9cf264b971,
-                0x939f472833e89fac390403c8a0077bc447d4c608981bb41ec76c289c69776b,
+                0x45b6b7998b4b31ae4edd3e4d933d9f360ea1cbb6456beb45dc5280653f326f5,
+                0x772bd66c9ffcb0a237436fd0369fcf640f56b83df3c8eb60577589a7372aa52,
             ]
                 .span(),
         );
     // Second SDK vector at the same address, now binding both an incumbent and a block hash.
     let anchored = message_for(ADDRESS, MOCK_VERIFIER, second, ANCHOR, EXPIRY, 0);
-    assert_eq!(anchored.fact(), 0x31f0150b3bc42b1c316ed15f088edc94b87b2c46ba9a780cd28f71d88879025,);
+    assert_eq!(anchored.fact(), 0x2d117444c7fb3792cae3ab26282bc12f04678bd89dd33c939042913f2f64961,);
     start_cheat_caller_address(ADDRESS, ADDRESS);
     IPublicKeyCamelDispatcher { contract_address: ADDRESS }
         .setPublicKey(
@@ -169,11 +167,11 @@ fn test_proof_envelope_requires_exact_encoding_and_accepts_membership() {
     let key = KEY_PAIR();
     let message = first_message(key.public_key);
     let submission = message.as_call(message.acceptance(key));
-    assert_rejected(submission, 'SocialRecovery: no proof facts');
+    assert_rejected(submission, 'OidcRecovery: no proof facts');
     start_cheat_proof_facts(ADDRESS, proof_facts(90, block_hash(90), array![].span()));
-    assert_rejected(submission, 'SocialRecovery: fact mismatch');
+    assert_rejected(submission, 'OidcRecovery: fact mismatch');
     start_cheat_proof_facts(ADDRESS, array![1].span());
-    assert_rejected(submission, 'SocialRecovery: malformed facts');
+    assert_rejected(submission, 'OidcRecovery: malformed facts');
     let fact = message.fact();
     // Every envelope has the protocol's header and names base block 90 with the same hash; each
     // malformed one breaks only its encoding.
@@ -190,7 +188,7 @@ fn test_proof_envelope_requires_exact_encoding_and_accepts_membership() {
     ];
     for envelope in invalid_envelopes {
         start_cheat_proof_facts(ADDRESS, envelope);
-        assert_rejected(submission, 'SocialRecovery: malformed facts');
+        assert_rejected(submission, 'OidcRecovery: malformed facts');
     }
     assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
 
@@ -234,12 +232,12 @@ fn test_every_fact_field_is_bound_and_relayer_is_not_bound() {
         start_cheat_proof_facts(
             ADDRESS, proof_facts(90, block_hash(90), array![mismatch.fact()].span()),
         );
-        assert_rejected(submission, 'SocialRecovery: fact mismatch');
+        assert_rejected(submission, 'OidcRecovery: fact mismatch');
     }
     message.set_proof(90, block_hash(90));
     let other_message = RecoveryMessage { new_key: other_key.public_key, ..message };
     assert_rejected(
-        other_message.as_call(other_message.acceptance(other_key)), 'SocialRecovery: fact mismatch',
+        other_message.as_call(other_message.acceptance(other_key)), 'OidcRecovery: fact mismatch',
     );
     assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
     assert_events(ref spy, ADDRESS, array![].span());
@@ -257,7 +255,7 @@ fn test_identical_first_transition_from_second_relayer() {
 fn install_from_relayer(relayer: ContractAddress, message: RecoveryMessage) {
     start_cheat_caller_address(ADDRESS, relayer);
     message.recover(KEY_PAIR(), 90, block_hash(90));
-    let account = ISocialRecoveryDispatcher { contract_address: ADDRESS };
+    let account = IOidcRecoveryDispatcher { contract_address: ADDRESS };
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
 }
 
@@ -268,26 +266,26 @@ fn test_proof_age_equalities_and_recovery_fault_order() {
     let message = first_message(key.public_key);
     let submission = message.as_call(array![].span());
     let zero = RecoveryMessage { new_key: 0, ..message };
-    assert_rejected(zero.as_call(array![].span()), 'SocialRecovery: invalid new key');
-    assert_rejected(submission, 'SocialRecovery: no proof facts');
+    assert_rejected(zero.as_call(array![].span()), 'OidcRecovery: invalid new key');
+    assert_rejected(submission, 'OidcRecovery: no proof facts');
     start_cheat_proof_facts(ADDRESS, array![8].span());
-    assert_rejected(submission, 'SocialRecovery: malformed facts');
+    assert_rejected(submission, 'OidcRecovery: malformed facts');
     start_cheat_proof_facts(ADDRESS, proof_facts(89, block_hash(89), array![1].span()));
-    assert_rejected(submission, 'SocialRecovery: fact mismatch');
+    assert_rejected(submission, 'OidcRecovery: fact mismatch');
     message.set_proof(89, block_hash(89));
-    assert_rejected(submission, 'SocialRecovery: proof too old');
+    assert_rejected(submission, 'OidcRecovery: proof too old');
     message.set_proof(101, block_hash(101));
-    assert_rejected(submission, 'SocialRecovery: proof too old');
+    assert_rejected(submission, 'OidcRecovery: proof too old');
     message.set_proof(90, block_hash(90));
-    assert_rejected(submission, 'SocialRecovery: bad acceptance');
+    assert_rejected(submission, 'OidcRecovery: bad acceptance');
     // Account-side age boundary only: the account accepts a base 9 blocks behind and proceeds to
     // the acceptance check, but the protocol would not admit such a proof.
     message.set_proof(91, block_hash(91));
-    assert_rejected(submission, 'SocialRecovery: bad acceptance');
+    assert_rejected(submission, 'OidcRecovery: bad acceptance');
     // Account-side boundary only: the account accepts a base equal to the current block (not in
     // the future) and proceeds to the acceptance check; the protocol would not admit it.
     message.set_proof(100, block_hash(100));
-    assert_rejected(submission, 'SocialRecovery: bad acceptance');
+    assert_rejected(submission, 'OidcRecovery: bad acceptance');
     message.recover(key, 90, block_hash(90));
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
 }
@@ -302,7 +300,7 @@ fn test_expiry_precedes_proof_age() {
     start_cheat_block_number_global(101);
     start_cheat_block_timestamp_global(EXPIRY);
     message.set_proof(89, block_hash(89));
-    assert_rejected(message.as_call(message.acceptance(key)), 'SocialRecovery: token expired');
+    assert_rejected(message.as_call(message.acceptance(key)), 'OidcRecovery: token expired');
 }
 
 #[test]
@@ -323,13 +321,13 @@ fn test_recovery_rejects_off_curve_key_and_wrong_acceptances() {
         get_accept_ownership_signature(ADDRESS, 0, key),
     ];
     for signature in invalid {
-        assert_rejected(message.as_call(signature), 'SocialRecovery: bad acceptance');
+        assert_rejected(message.as_call(signature), 'OidcRecovery: bad acceptance');
     }
     // 5 is not an x-coordinate on the Stark curve.
     let invalid_key = first_message(5);
     invalid_key.set_proof(90, block_hash(90));
     assert_rejected(
-        invalid_key.as_call(invalid_key.acceptance(key)), 'SocialRecovery: bad acceptance',
+        invalid_key.as_call(invalid_key.acceptance(key)), 'OidcRecovery: bad acceptance',
     );
     assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
     assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
@@ -358,8 +356,8 @@ fn test_manual_aliases_reject_invalid_keys_and_recovery_signature() {
             );
         }
         assert_rejected(call(ADDRESS, *setter, (5, manual)), 'Account: invalid signature');
-        assert_rejected(call(ADDRESS, *setter, (0, manual)), 'SocialRecovery: invalid new key');
-        assert_rejected(call(ADDRESS, *setter, (owner, manual)), 'SocialRecovery: invalid new key');
+        assert_rejected(call(ADDRESS, *setter, (0, manual)), 'OidcRecovery: invalid new key');
+        assert_rejected(call(ADDRESS, *setter, (owner, manual)), 'OidcRecovery: invalid new key');
         stop_cheat_caller_address(ADDRESS);
     }
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
@@ -414,9 +412,7 @@ fn test_immediate_recovery_and_same_block_manual_rotation_back() {
     assert_rejected(delegated, 'Mock: stale delegation');
     start_cheat_block_number_global(120);
     start_cheat_block_hash(ADDRESS, 110, 0x223344);
-    assert_rejected(
-        message.as_call(message.acceptance(new_owner)), 'SocialRecovery: fact mismatch',
-    );
+    assert_rejected(message.as_call(message.acceptance(new_owner)), 'OidcRecovery: fact mismatch');
 }
 
 #[test]
@@ -434,20 +430,20 @@ fn test_cancel_anchor_buffer_and_stale_predicted_nonce() {
     let call = premature.as_call(premature.acceptance(key));
     premature.set_proof(109, block_hash(109));
     start_cheat_block_number_global(119);
-    assert_rejected(call, 'SocialRecovery: anchor missing');
+    assert_rejected(call, 'OidcRecovery: anchor missing');
     start_cheat_block_number_global(120);
-    assert_rejected(call, 'SocialRecovery: anchor missing');
+    assert_rejected(call, 'OidcRecovery: anchor missing');
     start_cheat_block_hash(ADDRESS, 110, 0);
-    assert_rejected(call, 'SocialRecovery: anchor missing');
+    assert_rejected(call, 'OidcRecovery: anchor missing');
     start_cheat_block_hash(ADDRESS, 110, ANCHOR + 1);
-    assert_rejected(call, 'SocialRecovery: fact mismatch');
+    assert_rejected(call, 'OidcRecovery: fact mismatch');
     let fresh = RecoveryMessage { anchor: ANCHOR + 1, ..premature };
     fresh.recover(key, 110, ANCHOR + 1);
     assert_eq!(account.recovery_state(), (IDENTITY, 2, 3, 120));
     start_cheat_block_number_global(130);
     start_cheat_block_hash(ADDRESS, 120, ANCHOR + 2);
     // The replay now names the installed owner and fails the earlier destination check.
-    assert_rejected(fresh.as_call(fresh.acceptance(key)), 'SocialRecovery: invalid new key');
+    assert_rejected(fresh.as_call(fresh.acceptance(key)), 'OidcRecovery: invalid new key');
 }
 
 #[test]
@@ -457,10 +453,10 @@ fn test_retired_fault_follows_anchor_and_precedes_invalid_key() {
     account.retire_recovery();
     let empty_signature: Span<felt252> = array![].span();
     let invalid = call(ADDRESS, selector!("recover_owner"), (0, 0, empty_signature));
-    assert_rejected(invalid, 'SocialRecovery: anchor missing');
+    assert_rejected(invalid, 'OidcRecovery: anchor missing');
     after_first_install();
-    assert_rejected(invalid, 'SocialRecovery: retired');
-    assert_rejected(call(ADDRESS, selector!("retire_recovery"), ()), 'SocialRecovery: retired');
+    assert_rejected(invalid, 'OidcRecovery: retired');
+    assert_rejected(call(ADDRESS, selector!("retire_recovery"), ()), 'OidcRecovery: retired');
 }
 
 #[test]
@@ -468,7 +464,7 @@ fn test_empty_queue_rejects_zero_and_nonzero_keys_at_maximum_window() {
     let account = setup();
     for key in [0, KEY_PAIR().public_key].span() {
         assert_rejected(
-            call(ADDRESS, selector!("finalize_recovery"), *key), 'SocialRecovery: nothing pending',
+            call(ADDRESS, selector!("finalize_recovery"), *key), 'OidcRecovery: nothing pending',
         );
     }
     assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
@@ -486,7 +482,7 @@ fn test_recovery_nonce_overflow_rolls_back() {
     let account = install_first();
     after_first_install();
     let max_nonce: u64 = 0xffffffffffffffff;
-    store(ADDRESS, selector!("SocialRecovery_recovery_nonce"), array![max_nonce.into()].span());
+    store(ADDRESS, selector!("OidcRecovery_recovery_nonce"), array![max_nonce.into()].span());
     let key = get_stark_keys_from(41);
     let message = message_for(ADDRESS, MOCK_VERIFIER, key.public_key, ANCHOR, EXPIRY, 0);
     let mut spy = spy_events();
@@ -505,7 +501,7 @@ fn test_immediate_rotation_overflow_restores_consumed_proof_and_owner() {
     let account = install_first();
     after_first_install();
     let max_generation: u64 = 0xffffffffffffffff;
-    store(ADDRESS, selector!("SocialRecovery_generation"), array![max_generation.into()].span());
+    store(ADDRESS, selector!("OidcRecovery_generation"), array![max_generation.into()].span());
     let key = KEY_PAIR_2();
     let message = message_for(ADDRESS, MOCK_VERIFIER, key.public_key, ANCHOR, EXPIRY, 0);
     message.set_proof(100, ANCHOR);
@@ -519,14 +515,14 @@ fn test_immediate_rotation_overflow_restores_consumed_proof_and_owner() {
 
 /// The initializer on component state, with the mock's configuration as the only one in scope.
 mod initializer_guard {
-    use openzeppelin_interfaces::social_recovery::ISocialRecovery;
-    use openzeppelin_test_common::mocks::social_recovery::{MOCK_VERIFIER, SocialRecoveryMock};
-    use openzeppelin_test_common::social_recovery::IDENTITY;
+    use openzeppelin_interfaces::oidc_recovery::IOidcRecovery;
+    use openzeppelin_test_common::mocks::oidc_recovery::{MOCK_VERIFIER, OidcRecoveryMock};
+    use openzeppelin_test_common::oidc_recovery::IDENTITY;
     use snforge_std::{start_cheat_caller_address, test_address};
     use starknet::ContractAddress;
     use starknet::storage::StoragePointerWriteAccess;
-    use crate::extensions::social_recovery::SocialRecoveryComponent;
-    use crate::extensions::social_recovery::SocialRecoveryComponent::{
+    use crate::extensions::oidc_recovery::OidcRecoveryComponent;
+    use crate::extensions::oidc_recovery::OidcRecoveryComponent::{
         ImmutableConfig, InitializerTrait,
     };
 
@@ -537,21 +533,20 @@ mod initializer_guard {
         const MAX_PROOF_AGE_BLOCKS: u64 = 10;
     }
 
-    type ComponentState =
-        SocialRecoveryComponent::ComponentState<SocialRecoveryMock::ContractState>;
+    type ComponentState = OidcRecoveryComponent::ComponentState<OidcRecoveryMock::ContractState>;
 
     #[test]
-    #[should_panic(expected: 'SocialRecovery: initialized')]
+    #[should_panic(expected: 'OidcRecovery: initialized')]
     fn test_initializer_rejects_an_enrolled_account() {
-        let mut state: ComponentState = SocialRecoveryComponent::component_state_for_testing();
+        let mut state: ComponentState = OidcRecoveryComponent::component_state_for_testing();
         state.initializer(IDENTITY);
         state.initializer(IDENTITY);
     }
 
     #[test]
-    #[should_panic(expected: 'SocialRecovery: initialized')]
+    #[should_panic(expected: 'OidcRecovery: initialized')]
     fn test_initializer_rejects_a_retired_account() {
-        let mut state: ComponentState = SocialRecoveryComponent::component_state_for_testing();
+        let mut state: ComponentState = OidcRecoveryComponent::component_state_for_testing();
         state.initializer(IDENTITY);
         start_cheat_caller_address(test_address(), test_address());
         state.retire_recovery();
@@ -559,22 +554,22 @@ mod initializer_guard {
     }
 
     #[test]
-    #[should_panic(expected: 'SocialRecovery: initialized')]
+    #[should_panic(expected: 'OidcRecovery: initialized')]
     fn test_initializer_rejects_a_rotated_account() {
         // The state `set_public_key` leaves on a host that never enrolled but holds a key.
-        let mut state: ComponentState = SocialRecoveryComponent::component_state_for_testing();
-        state.SocialRecovery_generation.write(1);
+        let mut state: ComponentState = OidcRecoveryComponent::component_state_for_testing();
+        state.OidcRecovery_generation.write(1);
         state.initializer(IDENTITY);
     }
 }
 
 /// The initializer on component state under an invalid configuration, the only one in scope.
 mod initializer_config {
-    use openzeppelin_test_common::mocks::social_recovery::{MOCK_VERIFIER, SocialRecoveryMock};
-    use openzeppelin_test_common::social_recovery::IDENTITY;
+    use openzeppelin_test_common::mocks::oidc_recovery::{MOCK_VERIFIER, OidcRecoveryMock};
+    use openzeppelin_test_common::oidc_recovery::IDENTITY;
     use starknet::ContractAddress;
-    use crate::extensions::social_recovery::SocialRecoveryComponent;
-    use crate::extensions::social_recovery::SocialRecoveryComponent::{
+    use crate::extensions::oidc_recovery::OidcRecoveryComponent;
+    use crate::extensions::oidc_recovery::OidcRecoveryComponent::{
         ImmutableConfig, InitializerTrait,
     };
 
@@ -586,10 +581,10 @@ mod initializer_config {
     }
 
     #[test]
-    #[should_panic(expected: 'SocialRecovery: invalid config')]
+    #[should_panic(expected: 'OidcRecovery: invalid config')]
     fn test_initializer_validates_the_configuration() {
-        let mut state: SocialRecoveryComponent::ComponentState<SocialRecoveryMock::ContractState> =
-            SocialRecoveryComponent::component_state_for_testing();
+        let mut state: OidcRecoveryComponent::ComponentState<OidcRecoveryMock::ContractState> =
+            OidcRecoveryComponent::component_state_for_testing();
         state.initializer(IDENTITY);
     }
 }

@@ -44,5 +44,5 @@ casm = false
 [[test]]
 name = "openzeppelin_oidc_unittest"
 build-external-contracts = [
-    "openzeppelin_presets::social_account::SocialAccountUpgradeable",
+    "openzeppelin_presets::oidc_recovery_account::OidcRecoveryAccountUpgradeable",
 ]

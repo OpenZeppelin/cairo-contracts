@@ -51,7 +51,7 @@ casm = false
 [[test]]
 name = "openzeppelin_presets_unittest"
 build-external-contracts = [
-    "openzeppelin_test_common::mocks::social_recovery::OidcRecoveryVerifierMock",
+    "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryVerifierMock",
     "openzeppelin_test_common::mocks::account::DualCaseAccountMock",
     "openzeppelin_test_common::mocks::account::SnakeAccountMock",
     "openzeppelin_test_common::mocks::account::SnakeEthAccountMock",

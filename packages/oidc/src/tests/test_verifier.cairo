@@ -2,7 +2,7 @@
 // OpenZeppelin Contracts for Cairo v4.0.1 (oidc/src/tests/test_verifier.cairo)
 
 use core::poseidon::poseidon_hash_span;
-use openzeppelin_interfaces::social_recovery::{
+use openzeppelin_interfaces::oidc_recovery::{
     IOidcRecoveryVerifierDispatcher, IOidcRecoveryVerifierDispatcherTrait,
 };
 use snforge_std::{

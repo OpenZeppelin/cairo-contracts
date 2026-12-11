@@ -22,10 +22,13 @@ PRESET_ORDER = [
     "Falcon512ShakeDirectAccountUpgradeable",
     "MetaTransactionV0",
     "MultisigAccountUpgradeable",
-    "OidcRecoveryAccountUpgradeable",
     "UniversalDeployer",
     "VestingWallet",
 ]
+# Built presets that get no documentation constant. The checked-in OIDC recovery preset pins a
+# development verifier placeholder, so its class hash is not an enrollment class; RELEASING.md
+# describes the per-network enrollment class hashes.
+EXCLUDED_PRESETS = {"OidcRecoveryAccountUpgradeable"}
 HASH_PATTERN = re.compile(r"^0x[0-9a-fA-F]+$")
 SCARB_VERSION_PATTERN = re.compile(r'^scarb-version\s*=\s*"([^"]+)"\s*$', re.MULTILINE)
 STARK_FIELD_PRIME = 2 ** 251 + 17 * 2 ** 192 + 1
@@ -123,7 +126,9 @@ def extract_preset_artifacts(payload: Any) -> Dict[str, Path]:
         raise ValueError("Scarb artifact manifest contains no preset contracts")
 
     missing = [name for name in PRESET_ORDER if name not in artifacts]
-    unexpected = sorted(name for name in artifacts if name not in PRESET_ORDER)
+    unexpected = sorted(
+        name for name in artifacts if name not in PRESET_ORDER and name not in EXCLUDED_PRESETS
+    )
     if missing or unexpected:
         differences = []
         if missing:
@@ -133,7 +138,7 @@ def extract_preset_artifacts(payload: Any) -> Dict[str, Path]:
         raise ValueError(
             f"preset artifacts do not match the documentation constants ({'; '.join(differences)})"
         )
-    return artifacts
+    return {name: path for name, path in artifacts.items() if name not in EXCLUDED_PRESETS}
 
 
 def compute_class_hash(artifact: Path) -> str:

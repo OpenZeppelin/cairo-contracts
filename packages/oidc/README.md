@@ -250,8 +250,9 @@ The generator uses only the Python 3 standard library and derives every vector f
 test-only RSA keys. It is deterministic, and CI runs it before the tests. Without the vectors,
 every test that loads one fails with `"No such file or directory (os error 2)"`, shown as the
 actual panic data in tests that expect a panic; run the command above. Nothing pins the vectors
-except the tests themselves, which run every signed token through the verifier and compare the
-wire vectors with hashes computed in Cairo. Two scripts, run by hand after generating, cross-check
+except the tests themselves, which run the signed tokens through the verifier, test the
+malformed-padding signature through RSA verification directly, and compare the wire vectors with
+hashes computed in Cairo. Two scripts, run by hand after generating, cross-check
 the vectors against independent implementations; they were run with Node.js 24:
 
 ```sh

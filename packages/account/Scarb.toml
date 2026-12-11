@@ -11,7 +11,6 @@ keywords = [
 version.workspace = true
 edition.workspace = true
 cairo-version.workspace = true
-scarb-version.workspace = true
 authors.workspace = true
 description.workspace = true
 documentation.workspace = true
@@ -43,13 +42,14 @@ falcon_fast_tests = []
 [lib]
 
 [[target.starknet-contract]]
-allowed-libfuncs-list.name = "experimental"
 sierra = true
 casm = false
 
 [[test]]
 name = "openzeppelin_account_unittest"
 build-external-contracts = [
+    "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryVerifierMock",
+    "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryMock",
     "openzeppelin_test_common::mocks::account::DualCaseAccountMock",
     "openzeppelin_test_common::mocks::account::DualCaseEthAccountMock",
     "openzeppelin_test_common::mocks::multisig_account::MultisigAccountMock",

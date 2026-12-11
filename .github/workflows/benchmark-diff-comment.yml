@@ -41,11 +41,23 @@ jobs:
         with:
           scarb-version: ${{ env.SCARB_VERSION }}
 
-      # 4. Build mocks (needed dependencies for benchmarking)
-      - name: Build mocks
-        run: scarb --release build -p openzeppelin_test_common
+      # 4. Install Universal Sierra Compiler, which the benchmark uses to compile CASM
+      # for release Sierra artifacts built without it
+      - name: Extract foundry version
+        run: |
+          FOUNDRY_VERSION=$(grep 'snforge_std = ' Scarb.toml | sed 's/snforge_std = "\(.*\)"/\1/')
+          echo "FOUNDRY_VERSION=$FOUNDRY_VERSION" >> "$GITHUB_ENV"
 
-      # 5. Run the benchmark script and capture the diff in Markdown format
+      - name: Setup Starknet Foundry
+        uses: foundry-rs/setup-snfoundry@84390a1602c157576ceefa6f9cfcb8b0504c94c7 # v5.0.0
+        with:
+          starknet-foundry-version: ${{ env.FOUNDRY_VERSION }}
+
+      # 5. Build the contract artifacts measured by the benchmark
+      - name: Build benchmark contracts
+        run: scarb --release build -p openzeppelin_test_common -p openzeppelin_presets -p openzeppelin_oidc
+
+      # 6. Run the benchmark script and capture the diff in Markdown format
       - name: Run benchmark and capture diff
         id: benchmark_diff
         run: |
@@ -55,7 +67,7 @@ jobs:
             --dir target/release \
             --markdown > diff_output.txt
 
-      # 6. Prepare the comment body that will be posted on the PR
+      # 7. Prepare the comment body that will be posted on the PR
       - name: Prepare benchmark comment
         run: |
           {
@@ -67,7 +79,7 @@ jobs:
             echo "_This comment was generated automatically from benchmark diffs._"
           } > comment.md
 
-      # 7. Look for an existing benchmark comment on the PR (from this bot)
+      # 8. Look for an existing benchmark comment on the PR (from this bot)
       - name: Find comment to update
         uses: peter-evans/find-comment@v3
         id: get_comment
@@ -76,7 +88,7 @@ jobs:
           comment-author: 'github-actions[bot]'
           body-includes: benchmark-diff
 
-      # 8. Create or update the PR comment with the new benchmark diff
+      # 9. Create or update the PR comment with the new benchmark diff
       - name: Post benchmark diff comment
         uses: peter-evans/create-or-update-comment@v4
         with:

@@ -18,8 +18,9 @@ the contract library packages under the `openzeppelin` namespace.
 | `packages/interfaces` | Shared Starknet ABI traits and dispatchers; depends on Starknet, without component implementations. |
 | `packages/introspection` | SRC5 interface registration and queries, using the shared interfaces. |
 | `packages/access` | Ownership and role-based access control; uses interfaces and introspection. |
-| `packages/account` | Account validation and execution, signature schemes and SRC9 extensions; uses interfaces, introspection, utilities and corelib compatibility imports. |
+| `packages/account` | Account validation and execution, signature schemes, SRC9 and OIDC recovery; uses interfaces, introspection, utilities and corelib compatibility imports. |
 | `packages/corelib_imports` | Isolates gated Cairo bounded-integer APIs needed by Falcon arithmetic. Its manifest uses edition `2023_10` because the pinned compiler exposes those APIs in that edition. |
+| `packages/oidc` | Stateless Google ID token verifier and keyless SNIP-36 executor; uses Garaga and shared interfaces. |
 | `packages/token` | Token standards and extensions, including vaults; uses access control, interfaces, introspection and utilities. |
 | `packages/finance` | Vesting components built on access control, interfaces and token functionality. |
 | `packages/governance` | Governor, votes, timelock and multisig components; composes access, token, introspection, interfaces and utilities. |
@@ -54,6 +55,18 @@ upgrading. Calling an internal operation does not itself establish application a
 For example, the ERC20 preset checks ownership before calling the upgrade component. Hooks and
 immutable configuration traits let applications extend transitions without copying the
 component implementation; empty hooks and default configurations serve the simple case.
+
+### OIDC recovery
+
+`openzeppelin_oidc` is a separate dependency. The umbrella package does not re-export it, so
+account consumers can settle proof facts through `openzeppelin_interfaces` without resolving
+Garaga or compiling token parsing and RSA verification into their account classes.
+
+`OidcRecoveryComponent` requires `AccountComponent` and `SRC5Component`. The host must
+initialize an ownerless account, route both public key setters through the recovery component,
+and invalidate recovery authorizations before every class replacement. It must also preserve
+the component's storage layout and configuration semantics across compatible upgrades.
+See the [custom account requirements](packages/account/README.md#custom-accounts).
 
 ## State and asset handling
 

@@ -18,4 +18,7 @@ For contract customization and combination of modules you can use
 - [`Falcon512ShakeAccountUpgradeable`](src/falcon_512_shake_account.cairo)
 - [`Falcon512ShakeDirectAccountUpgradeable`](src/falcon_512_shake_direct_account.cairo)
 - [`MultisigAccountUpgradeable`](src/multisig_account.cairo)
+- [`OidcRecoveryAccountUpgradeable`](src/oidc_recovery_account.cairo): set the verifier address and
+  check the [release gate](../../RELEASING.md#social-login-deployments) before deploying; see the
+  [preset guide](../account/README.md#preset)
 - [`UniversalDeployer`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/udc#UniversalDeployer)

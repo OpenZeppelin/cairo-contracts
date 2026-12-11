@@ -11,8 +11,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `IOidcRecovery` for Stark account recovery and `IOIDC_RECOVERY_ID` for SRC5 discovery (#1795)
+- `IOidcRecoveryVerifier` for Google ID token proofs and live registry epoch reads (#1795)
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces for
   quorum-based STARK-curve accounts (#1745)
+
+### Changed
+
+- Updated the Cairo and Scarb requirement to 2.21.0.
 
 ## 2.2.0 (2026-08-26)
 

@@ -47,7 +47,9 @@ def get_current_benchmark(benchmark_script, target_dir=None):
         cmd.extend(["--dir", target_dir])
     proc = subprocess.run(cmd, capture_output=True, text=True)
     if proc.returncode != 0:
-        print(f"{RED}Error running benchmark script:\n{proc.stderr}{RESET}")
+        # stderr, so the diagnostic reaches the job log even when stdout is redirected to a file.
+        print(f"{RED}Error running benchmark script (exit {proc.returncode}):\n{proc.stderr}{RESET}",
+              file=sys.stderr)
         sys.exit(1)
     return json.loads(proc.stdout)
 

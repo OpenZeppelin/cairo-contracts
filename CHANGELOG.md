@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `OidcRecoveryComponent` for proof-authorized first owner installation, delayed recovery,
+  owner cancellation and permanent retirement (#1795)
+- `OidcRecoveryAccountUpgradeable` preset with OIDC recovery, SRC9 and class upgrades, and
+  `OidcRecoveryAccountUpgradeableABI` (#1795)
+- `IOidcRecovery`, `IOIDC_RECOVERY_ID`, and `IOidcRecoveryVerifier` (#1795)
+- `openzeppelin_oidc` package with `OidcRecoveryVerifier`, `ProverExecutor`, `IProverExecutor`,
+  and `IJwkRegistryReader` for SNIP-36 Google ID token recovery proofs (#1795)
 - `Falcon512AccountComponent`, `Falcon512SignatureVerifier`, `Falcon512ShakeVerifier`, and
   `Falcon512ShakeDirectVerifier` for Falcon-512 account validation (#1730, #1759, #1784)
   - The validation-gas optimizations in #1784 build on ideas from
@@ -27,6 +34,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `MultisigAccountUpgradeableABI` (#1745)
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces (#1745)
 - `MultisigAccount` support in the `with_components` macro (#1745)
+
+### Changed
+
+- Bump Cairo and Scarb to 2.21.0.
 
 ### Fixed
 

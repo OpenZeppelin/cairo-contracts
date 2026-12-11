@@ -49,6 +49,9 @@ jobs:
           git diff --exit-code -- packages/account/src/falcon_512/ntt
           test -z "$(git ls-files --others -- packages/account/src/falcon_512/ntt)"
 
+      - name: Generate OIDC test vectors
+        run: python3 packages/oidc/tests/scripts/generate_vectors.py
+
       - name: Cairo lint
         run: |
           scarb fmt --check --workspace

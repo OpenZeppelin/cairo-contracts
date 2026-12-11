@@ -15,6 +15,7 @@ pub mod multisig_account;
 pub mod non_implementing;
 pub mod nonces;
 pub mod observer;
+pub mod oidc_recovery;
 pub mod security;
 pub mod simple;
 pub mod src5;

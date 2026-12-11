@@ -115,6 +115,7 @@ versions.
 | [`openzeppelin_interfaces`](packages/interfaces/README.md) | Shared ABI traits and dispatchers |
 | [`openzeppelin_introspection`](packages/introspection/README.md) | SRC5 interface introspection |
 | [`openzeppelin_merkle_tree`](packages/merkle_tree/README.md) | Merkle proof verification |
+| [`openzeppelin_oidc`](packages/oidc/README.md) | OIDC recovery verifier for social login; add as a separate dependency |
 | [`openzeppelin_presets`](packages/presets/README.md) | Deployable contract presets |
 | [`openzeppelin_security`](packages/security/README.md) | Initialization, pausing and reentrancy protection |
 | [`openzeppelin_token`](packages/token/README.md) | Token standards and extensions |
@@ -122,6 +123,15 @@ versions.
 | [`openzeppelin_utils`](packages/utils/README.md) | Cryptography, deployment and data structures |
 | [`openzeppelin_macros`](packages/macros/README.md) | Procedural macros; add as a separate dependency |
 | [`openzeppelin_testing`](packages/testing/README.md) | Foundry helpers; add as a separate dev dependency |
+
+### Social login (unreleased)
+
+[`OidcRecoveryComponent`](packages/account/README.md#oidc-recovery) adds Google ID token
+recovery to single-key Stark accounts. [`OidcRecoveryAccountUpgradeable`](packages/account/README.md#preset)
+combines it with SRC9 and class upgrades. The shared
+[`IOidcRecovery` and `IOidcRecoveryVerifier` interfaces](packages/interfaces/src/account/oidc_recovery.cairo)
+cover settlement and token verification. See the [verifier package](packages/oidc/README.md)
+for the V1 wire format and trust model.
 
 ## Learn
 

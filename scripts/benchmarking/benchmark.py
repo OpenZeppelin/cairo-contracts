@@ -1,7 +1,10 @@
 import os
 import json
+import shutil
+import subprocess
 import sys
 import argparse
+import tempfile
 
 # ANSI color codes (no external dependencies)
 RESET   = "\033[0m"
@@ -17,6 +20,12 @@ TARGET_DIR = "target/release"
 # Keys for the JSON output
 BYTECODE_KEY = "bytecode"
 CONTRACT_CLASS_KEY = "contract_class"
+
+SIERRA_SUFFIX = ".contract_class.json"
+CASM_SUFFIX = ".compiled_contract_class.json"
+# snforge test artifacts are not deployable classes; they get no generated CASM entry.
+TEST_ARTIFACT_SUFFIX = ".test" + SIERRA_SUFFIX
+USC = "universal-sierra-compiler"
 
 def try_get_name(filename):
     """
@@ -49,23 +58,71 @@ def get_sierra_contract_class_size(json_path):
     return num_bytes
 
 
+def fail(message):
+    """Prints `message` to stderr, which stays visible when stdout is redirected, and exits 1."""
+    print(message, file=sys.stderr)
+    sys.exit(1)
+
+
+def compile_casm_size(sierra_path, output_dir):
+    """Compiles a Sierra artifact to CASM with Universal Sierra Compiler and returns its felts."""
+    casm_path = os.path.join(output_dir, os.path.basename(sierra_path) + ".casm.json")
+    subprocess.run(
+        [USC, "compile-contract", "--sierra-path", sierra_path, "--output-path", casm_path],
+        check=True, capture_output=True, text=True,
+    )
+    return get_bytecode_size(casm_path)
+
+
 def benchmark_contracts(target_dir):
+    """Measures every artifact in `target_dir`.
+
+    Packages whose manifests disable CASM output only produce Sierra artifacts. For those, CASM is
+    compiled from the Sierra artifact with Universal Sierra Compiler and reported under the name
+    Scarb would give the CASM artifact, so both sources produce the same keys.
+    """
     results = {BYTECODE_KEY: {}, CONTRACT_CLASS_KEY: {}}
-    for file in sorted(os.listdir(target_dir)):
-        if file.endswith(".compiled_contract_class.json"):
-            path = os.path.join(target_dir, file)
+    files = sorted(os.listdir(target_dir))
+    missing_casm = []
+    for file in files:
+        path = os.path.join(target_dir, file)
+        if file.endswith(CASM_SUFFIX):
             try:
                 num_felts = get_bytecode_size(path)
                 results[BYTECODE_KEY][file] = {"felts": num_felts}
             except Exception as e:
                 results[BYTECODE_KEY][file] = {"error": str(e)}
-        elif file.endswith(".contract_class.json"):
-            path = os.path.join(target_dir, file)
+        elif file.endswith(SIERRA_SUFFIX):
             try:
                 num_bytes = get_sierra_contract_class_size(path)
                 results[CONTRACT_CLASS_KEY][file] = {"bytes": num_bytes}
             except Exception as e:
                 results[CONTRACT_CLASS_KEY][file] = {"error": str(e)}
+            casm_file = file[: -len(SIERRA_SUFFIX)] + CASM_SUFFIX
+            if not file.endswith(TEST_ARTIFACT_SUFFIX) and casm_file not in files:
+                missing_casm.append((file, casm_file))
+
+    if missing_casm:
+        if shutil.which(USC) is None:
+            names = ", ".join(file for file, _ in missing_casm)
+            fail(f"error: {USC} not found on PATH; it is required to measure CASM for "
+                 f"Sierra-only artifacts: {names}")
+        failures = []
+        with tempfile.TemporaryDirectory(prefix="benchmark-casm-") as output_dir:
+            for file, casm_file in missing_casm:
+                try:
+                    num_felts = compile_casm_size(os.path.join(target_dir, file), output_dir)
+                    results[BYTECODE_KEY][casm_file] = {"felts": num_felts}
+                except subprocess.CalledProcessError as e:
+                    diagnostic = (e.stderr or e.stdout or "").strip() or str(e)
+                    failures.append(f"{file}: {USC} failed: {diagnostic}")
+                except Exception as e:
+                    failures.append(f"{file}: CASM measurement failed: {e}")
+        if failures:
+            # A missing CASM measurement must fail the run, not become a silently skipped entry.
+            fail("error: could not measure CASM for every Sierra-only artifact\n"
+                 + "\n".join(failures))
+        results[BYTECODE_KEY] = dict(sorted(results[BYTECODE_KEY].items()))
     return results
 
 

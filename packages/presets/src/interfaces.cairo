@@ -6,10 +6,12 @@ pub mod eth_account;
 pub mod falcon_512_account;
 pub mod meta_tx_v0;
 pub mod multisig_account;
+pub mod oidc_recovery_account;
 pub mod vesting;
 
-pub use account::AccountUpgradeableABI;
-pub use account::{AccountUpgradeableABIDispatcher, AccountUpgradeableABIDispatcherTrait};
+pub use account::{
+    AccountUpgradeableABI, AccountUpgradeableABIDispatcher, AccountUpgradeableABIDispatcherTrait,
+};
 pub use erc1155::{
     ERC1155UpgradeableABI, ERC1155UpgradeableABIDispatcher, ERC1155UpgradeableABIDispatcherTrait,
 };
@@ -33,5 +35,9 @@ pub use meta_tx_v0::{
 pub use multisig_account::{
     MultisigAccountUpgradeableABI, MultisigAccountUpgradeableABIDispatcher,
     MultisigAccountUpgradeableABIDispatcherTrait,
+};
+pub use oidc_recovery_account::{
+    OidcRecoveryAccountUpgradeableABI, OidcRecoveryAccountUpgradeableABIDispatcher,
+    OidcRecoveryAccountUpgradeableABIDispatcherTrait,
 };
 pub use vesting::{VestingWalletABI, VestingWalletABIDispatcher, VestingWalletABIDispatcherTrait};

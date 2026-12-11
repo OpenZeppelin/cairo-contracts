@@ -36,6 +36,16 @@ commit. Use documentation matching the version you install.
 - [ERC20 API reference](https://docs.openzeppelin.com/contracts-cairo/4.x/api/erc20): token interfaces, components and extension APIs
 - [Testing API reference](https://raw.githubusercontent.com/OpenZeppelin/cairo-contracts/5cf9010e653b8da506f1e9824cd74c441c4f8d87/packages/testing/docs/SUMMARY.md): generated reference for the testing package
 
+## Unreleased social login
+
+These links point to the working tree until the feature has a release tag.
+
+- [openzeppelin_oidc](packages/oidc/README.md): Google ID token verifier, keyless executor, registry reader and V1 wire profile
+- [OidcRecoveryComponent](packages/account/README.md#oidc-recovery): single-key account recovery and custom host requirements
+- [OidcRecoveryAccountUpgradeable](packages/account/README.md#preset): deployable preset with SRC9 and class upgrades
+- [IOidcRecovery and IOidcRecoveryVerifier](packages/interfaces/src/account/oidc_recovery.cairo): recovery and verifier ABIs
+- [OidcRecoveryAccountUpgradeableABI](packages/presets/src/interfaces/oidc_recovery_account.cairo): full preset ABI
+
 ## Contributor guidance
 
 - [Agent guide](https://raw.githubusercontent.com/OpenZeppelin/cairo-contracts/main/AGENTS.md): current contributor setup, conventions and architecture

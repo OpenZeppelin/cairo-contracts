@@ -99,11 +99,11 @@ We may close low-effort AI output without further explanation.
 ## Development setup
 
 Install Scarb and Starknet Foundry using the versions in [Scarb.toml](Scarb.toml):
-`workspace.package.scarb-version` pins Scarb (and its bundled Cairo compiler), and
+`workspace.tool.openzeppelin.scarb-version` pins Scarb (and its bundled Cairo compiler), and
 `workspace.dependencies.snforge_std` pins the matching `snforge` version. The manifests also
 specify each package's Cairo edition. Rust and Cargo are required for workspace builds and
 tests because `test_common` depends on the Rust macro plugin. Node.js and npm are needed for
-Markdown linting; Python 3 is needed for the repository scripts.
+Markdown linting; Python 3.11 or later is needed for the repository scripts.
 
 ```sh
 scarb --version
@@ -120,12 +120,16 @@ Run commands from the repository root. These commands mirror
 [the Cairo workflow](.github/workflows/test.yml):
 
 ```sh
+python3 packages/oidc/tests/scripts/generate_vectors.py
 scarb fmt --check --workspace
 scarb lint --workspace --test --deny-warnings
 snforge test --workspace --features fuzzing --fuzzer-runs 200 --skip falcon_512
 snforge test --workspace --coverage
 cat packages/*/coverage/coverage.lcov > coverage.lcov
 ```
+
+The `openzeppelin_oidc` tests, including its end-to-end OIDC recovery account tests, read test
+vectors that are not committed; the first command generates them with the Python standard library.
 
 Run the [Falcon checks](#falcon-verification-sources) as well when modifying the account,
 preset or generated arithmetic paths. Coverage alone does not test the production NTT path;
@@ -171,6 +175,8 @@ python3 scripts/generate_class_hashes.py
 ```
 
 The script builds the `openzeppelin_presets` release artifacts and prints the `CLASS_HASH_SCARB_VERSION` and `CLASS_HASHES` constants for every current preset. Copy them into the corresponding `content/contracts-cairo/<version>/utils/constants.js` file in the documentation repository and update the preset table when its entries change. Pass `--no-build` to reuse existing release artifacts.
+
+The script leaves out `OidcRecoveryAccountUpgradeable`: its checked-in class pins a development verifier placeholder, so its hash is not an enrollment class. Replace the development verifier address before publishing an enrollment class. Maintain the published enrollment class hashes per network as an append-only list so wallets can still derive addresses enrolled with older classes.
 
 ### Testing package API documentation
 

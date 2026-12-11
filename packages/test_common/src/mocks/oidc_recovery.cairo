@@ -15,7 +15,7 @@ pub mod OidcRecoveryVerifierMock {
     }
 
     #[abi(embed_v0)]
-    impl Verifier of IOidcRecoveryVerifier<ContractState> {
+    impl VerifierImpl of IOidcRecoveryVerifier<ContractState> {
         fn prove_oidc_recovery(
             ref self: ContractState,
             header_b64: ByteArray,

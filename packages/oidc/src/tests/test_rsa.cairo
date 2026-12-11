@@ -42,7 +42,7 @@ fn test_rsa_ranges_and_remainder_just_below_n() {
 
 #[test]
 fn test_native_vector_with_leading_zero_signature() {
-    // The generator verifies the original 256-octet signature via OpenSSL.
+    // The generator checks the original 256-octet signature against the public exponent.
     let t = token("initial");
     let high: u32 = (*t.witness.at(21)).try_into().unwrap();
     assert!(high < 0x1000000);

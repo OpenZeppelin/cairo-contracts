@@ -352,7 +352,10 @@ if __name__ == "__main__":
         poseidon([*byte_array(ISS.encode()), *byte_array(aud), *byte_array(sub), pepper])
         for aud, sub, pepper in ((b"b"*31, b"123", 17), (b"a"*31, b"321", 17), (b"a"*31, b"123", 18))
     ])
-    # Remove fixtures that this script no longer produces.
-    for stale in OUT.glob("*.txt"):
-        if stale.name not in EMITTED:
-            stale.unlink()
+    # Remove fixtures that an earlier run generated and this run no longer produces.
+    manifest = OUT / ".generated"
+    previous = set(manifest.read_text().split()) if manifest.exists() else set()
+    for stale in previous - EMITTED:
+        if Path(stale).name == stale:
+            (OUT / stale).unlink(missing_ok=True)
+    manifest.write_text("".join(f"{name}\n" for name in sorted(EMITTED)))

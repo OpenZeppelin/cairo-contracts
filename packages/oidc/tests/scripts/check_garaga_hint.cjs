@@ -62,7 +62,9 @@ function readByteArray(words) {
         // `RSA2048SignatureWithHint`. The verifier requires the hint span to be fully consumed,
         // so a client passes only the first 864 felts.
         assert.deepEqual(calldata.slice(0, 864), words, name);
-        assert.deepEqual(readByteArray(calldata.slice(864)), message, name);
+        const tail = calldata.slice(864);
+        assert.deepEqual(readByteArray(tail), message, name);
+        assert.equal(tail.length, 0, name);
     }
     // The witnesses that isolate the verifier's modulus checks are what the builder produces under
     // the malformed modulus, which it does not validate.

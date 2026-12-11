@@ -255,7 +255,7 @@ wire vectors with hashes computed in Cairo. Two scripts, run by hand after gener
 the vectors against independent implementations:
 
 ```sh
-NODE_PATH=<node_modules with @scure/starknet> node tests/scripts/check_wire.cjs
+NODE_PATH=<node_modules with @scure/starknet@1.1.0> node tests/scripts/check_wire.cjs
 NODE_PATH=<node_modules with garaga@1.1.0> node tests/scripts/check_garaga_hint.cjs
 ```
 

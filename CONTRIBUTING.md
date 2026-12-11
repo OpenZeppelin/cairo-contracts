@@ -103,7 +103,7 @@ Install Scarb and Starknet Foundry using the versions in [Scarb.toml](Scarb.toml
 `workspace.dependencies.snforge_std` pins the matching `snforge` version. The manifests also
 specify each package's Cairo edition. Rust and Cargo are required for workspace builds and
 tests because `test_common` depends on the Rust macro plugin. Node.js and npm are needed for
-Markdown linting; Python 3 is needed for the repository scripts.
+Markdown linting; Python 3.9 or later is needed for the repository scripts.
 
 ```sh
 scarb --version

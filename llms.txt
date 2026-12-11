@@ -42,7 +42,7 @@ These links point to the working tree until the feature has a release tag.
 
 - [openzeppelin_oidc](packages/oidc/README.md): Google ID token verifier, keyless executor, registry reader and V1 wire profile
 - [OidcRecoveryComponent](packages/account/README.md#oidc-recovery): single-key account recovery and custom host requirements
-- [OidcRecoveryAccountUpgradeable](packages/presets/README.md#oidc-recovery-account): deployable preset with SRC9 and class upgrades
+- [OidcRecoveryAccountUpgradeable](packages/account/README.md#preset): deployable preset with SRC9 and class upgrades
 - [IOidcRecovery and IOidcRecoveryVerifier](packages/interfaces/src/account/oidc_recovery.cairo): recovery and verifier ABIs
 - [OidcRecoveryAccountUpgradeableABI](packages/presets/src/interfaces/oidc_recovery_account.cairo): full preset ABI
 

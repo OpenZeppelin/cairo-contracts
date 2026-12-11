@@ -256,8 +256,11 @@ message. Session keys are not part of this library yet; per-transaction signing 
 recovery. The canonical address is the wallet's rule: a UDC deployment with the identity as the
 salt and sole constructor argument and `not_from_zero = false`. The contracts do not enforce the
 salt. Derive and check the canonical address under every published enrollment class, including
-classes retired from new enrollment, and reuse an existing enrollment when one is found. Deploy
-under the single currently active class only for a new enrollment. The enrollment class hash is
+classes retired from new enrollment. The address does not depend on the deployer, so anyone can
+deploy the preset for a known identity, and such a deployment starts without a key. Use an
+account that has an installed key. Otherwise resume at an ownerless account, preferring the
+current enrollment class, after checking its identity, zero counters and anchor, and empty queue.
+Deploy under the single currently active class only when no such account exists. The enrollment class hash is
 part of the address derivation. The preset starts with key zero and has no `__validate_deploy__`
 entry point. Native transaction and SRC9 validation require an installed key.
 

@@ -49,7 +49,7 @@ jobs:
           echo "FOUNDRY_VERSION=$FOUNDRY_VERSION" >> "$GITHUB_ENV"
 
       - name: Setup Starknet Foundry
-        uses: foundry-rs/setup-snfoundry@v5.0.0
+        uses: foundry-rs/setup-snfoundry@84390a1602c157576ceefa6f9cfcb8b0504c94c7 # v5.0.0
         with:
           starknet-foundry-version: ${{ env.FOUNDRY_VERSION }}
 

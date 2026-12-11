@@ -209,8 +209,8 @@ authorizations. First installation and zero-delay recovery install the key immed
 recovery replaces any unfinalized queued entry, even one past its `ready_at` or `expires_at`, and
 starts a fresh delay: `recover_owner` checks the proof against live state, so an existing entry
 never blocks a fresh proof. A replacement emits `OidcRecoveryCanceled` and then
-`OidcRecoveryQueued` in the same transaction; an owner cancellation emits `OidcRecoveryCanceled`
-alone. Anyone can call `finalize_recovery` with the queued key at any time from `ready_at` through
+`OidcRecoveryQueued` in the same transaction; an owner cancellation that clears a queued entry emits
+`OidcRecoveryCanceled` alone. Anyone can call `finalize_recovery` with the queued key at any time from `ready_at` through
 `expires_at`, inclusive, while the generation and verifier epoch are current. Finalization needs no
 fresh proof or token.
 
@@ -258,9 +258,10 @@ salt and sole constructor argument and `not_from_zero = false`. The contracts do
 salt. Derive and check the canonical address under every published enrollment class, including
 classes retired from new enrollment. The address does not depend on the deployer, so anyone can
 deploy the preset for a known identity, and such a deployment starts without a key. Use an
-account that has an installed key. Otherwise resume at an ownerless account, preferring the
-current enrollment class, after checking its identity, zero counters and anchor, and empty queue.
-Deploy under the single currently active class only when no such account exists. The enrollment class hash is
+account that has an installed key. Otherwise install the first key under the single currently
+active class: resume at its canonical address if an ownerless account with matching identity,
+zero counters and anchor, and an empty queue is there, or deploy one. Ignore ownerless accounts
+under other classes; anyone can create them. The enrollment class hash is
 part of the address derivation. The preset starts with key zero and has no `__validate_deploy__`
 entry point. Native transaction and SRC9 validation require an installed key.
 

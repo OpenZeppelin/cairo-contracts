@@ -153,7 +153,7 @@ can link other known Google subjects to their onchain identity commitments.
 | Value | Definition |
 | --- | --- |
 | Identity | `H(B(iss) ++ B(aud) ++ B(sub) ++ [pepper])`, which must be nonzero |
-| Nonce claim | Canonical hex of `H(['OZ_OIDC_NONCE_V1', chain_id, account, generation, recovery_nonce, current_key, new_key, anchor, blinder])`. Use `0x`, lowercase digits and no leading zeros. Zero is `0x0`. |
+| Nonce claim | Canonical hex of `H(['OZ_OIDC_NONCE_V1', chain_id, account, generation, recovery_nonce, current_key, new_key, anchor, blinder])`. Use `0x`, lowercase digits and no leading zeros. Zero is `0x0`. `blinder` is a fresh, secret, random nonzero value for each new authorization. |
 | `valid_until` | `exp - exp % 900` in seconds. Settlement requires `block_timestamp < valid_until`. |
 | Message payload | `['OZ_OIDC_REC_V1', chain_id, account, identity, generation, recovery_nonce, current_key, new_key, anchor, valid_until, revocation_epoch]` |
 | Expected proof fact | `H([verifier, 0, 11] ++ payload)` for the pinned verifier, zero recipient and 11-felt payload |
@@ -250,7 +250,7 @@ The generator uses only the Python 3 standard library and derives every vector f
 test-only RSA keys. It is deterministic, and CI runs it before the tests. Without the vectors,
 every test that loads one fails with `"No such file or directory (os error 2)"`, shown as the
 actual panic data in tests that expect a panic; run the command above. Nothing pins the vectors
-except the tests themselves, which prove every signed token through the verifier and compare the
+except the tests themselves, which run every signed token through the verifier and compare the
 wire vectors with hashes computed in Cairo. Two scripts, run by hand after generating, cross-check
 the vectors against independent implementations; they were run with Node.js 24:
 

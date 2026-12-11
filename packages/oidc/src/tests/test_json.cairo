@@ -92,9 +92,12 @@ fn test_second_consumed_member_is_rejected_with_the_profile_error() {
     for second in seconds {
         rejects(p, false, with_extra(second), 'BAD_PAYLOAD');
     }
-    // A second occurrence with an invalid value fails with that value's own error.
+    // A second occurrence whose value fails a check made while reading it reports that error.
     rejects(p, false, with_extra(",\"azp\":\"a\",\"azp\":1"), 'BAD_AZP');
     rejects(p, false, with_extra(",\"sub\":{}"), 'NOT_FLAT');
+    // A value that would fail only after parsing, such as an unknown issuer, reports the
+    // repetition.
+    rejects(p, false, with_extra(",\"iss\":\"evil.example\""), 'BAD_PAYLOAD');
 }
 
 #[test]

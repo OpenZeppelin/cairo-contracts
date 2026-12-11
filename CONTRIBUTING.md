@@ -103,7 +103,7 @@ Install Scarb and Starknet Foundry using the versions in [Scarb.toml](Scarb.toml
 `workspace.dependencies.snforge_std` pins the matching `snforge` version. The manifests also
 specify each package's Cairo edition. Rust and Cargo are required for workspace builds and
 tests because `test_common` depends on the Rust macro plugin. Node.js and npm are needed for
-Markdown linting; Python 3.9 or later is needed for the repository scripts.
+Markdown linting; Python 3.11 or later is needed for the repository scripts.
 
 ```sh
 scarb --version
@@ -128,8 +128,8 @@ snforge test --workspace --coverage
 cat packages/*/coverage/coverage.lcov > coverage.lcov
 ```
 
-The `openzeppelin_oidc` tests, including its end-to-end OIDC recovery account tests, read test vectors
-that are not committed; the first command generates them with the Python 3 standard library.
+The `openzeppelin_oidc` tests, including its end-to-end OIDC recovery account tests, read test
+vectors that are not committed; the first command generates them with the Python standard library.
 
 Run the [Falcon checks](#falcon-verification-sources) as well when modifying the account,
 preset or generated arithmetic paths. Coverage alone does not test the production NTT path;

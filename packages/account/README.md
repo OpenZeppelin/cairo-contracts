@@ -275,9 +275,9 @@ recovery storage and enforce the same host requirements. The class enrolls only 
 An account that never enrolled under a compatible recovery class keeps identity zero when
 upgraded into it, so `recover_owner` fails with `OidcRecovery: retired` and `IOidcRecovery` is not
 registered, and it signs only with a key the previous class left in `Account_public_key`, which
-`EthAccountUpgradeable` does not use. Do not upgrade another account class into
-`OidcRecoveryAccountUpgradeable`. An account that returns from a compatible recovery class keeps
-its enrollment.
+`EthAccountUpgradeable` does not use. Do not upgrade an account class without compatible
+recovery state into `OidcRecoveryAccountUpgradeable`. An account that returns from a compatible
+recovery class keeps its enrollment.
 The preset exposes
 [`OidcRecoveryAccountUpgradeableABI`](../presets/src/interfaces/oidc_recovery_account.cairo),
 including `IOidcRecovery`. See the [trust model](../oidc/README.md#trust-model) and

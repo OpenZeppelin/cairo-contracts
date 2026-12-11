@@ -252,7 +252,7 @@ every test that loads one fails with `"No such file or directory (os error 2)"`,
 actual panic data in tests that expect a panic; run the command above. Nothing pins the vectors
 except the tests themselves, which prove every signed token through the verifier and compare the
 wire vectors with hashes computed in Cairo. Two scripts, run by hand after generating, cross-check
-the vectors against independent implementations:
+the vectors against independent implementations; they were run with Node.js 24:
 
 ```sh
 NODE_PATH=<node_modules with @scure/starknet@1.1.0> node tests/scripts/check_wire.cjs

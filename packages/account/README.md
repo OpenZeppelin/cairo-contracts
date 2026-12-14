@@ -1,6 +1,6 @@
 ## Account
 
-> **NOTE:** This document is better viewed at [https://docs.openzeppelin.com/contracts-cairo/api/account](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account)
+> **NOTE:** This document is better viewed at [https://docs.openzeppelin.com/contracts-cairo/api/account](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account)
 
 This crate provides components for building account contracts that interact with the network.
 
@@ -183,18 +183,18 @@ unusable one cannot be undone.
 
 ### Interfaces
 
-- [`ISRC6`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#ISRC6)
+- [`ISRC6`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#ISRC6)
 - [`IFeltArrayDeployable`](../interfaces/src/account/accounts.cairo)
 - [`IFeltArrayPublicKey`](../interfaces/src/account/accounts.cairo)
 - [`IFeltArrayPublicKeyCamel`](../interfaces/src/account/accounts.cairo)
 - [`IMultisigAccount`](../interfaces/src/account/accounts.cairo)
 - [`IMultisigDeployable`](../interfaces/src/account/accounts.cairo)
-- [`ISRC9_V2`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#ISRC9_V2)
+- [`ISRC9_V2`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#ISRC9_V2)
 
 ### Components
 
-- [`AccountComponent`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#AccountComponent)
-- [`EthAccountComponent`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#EthAccountComponent)
+- [`AccountComponent`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#AccountComponent)
+- [`EthAccountComponent`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#EthAccountComponent)
 - [`Falcon512AccountComponent`](src/falcon_512/account.cairo)
 - [`MultisigAccountComponent`](src/multisig_account/multisig_account.cairo)
-- [`SRC9Component`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#SRC9Component)
+- [`SRC9Component`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#SRC9Component)

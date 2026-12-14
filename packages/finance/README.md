@@ -1,6 +1,6 @@
 ## Finance
 
-> **NOTE:** Documentation will soon be added to [https://docs.openzeppelin.com/contracts-cairo/finance](https://docs.openzeppelin.com/contracts-cairo/4.x/finance)
+> **NOTE:** This document is better viewed at [https://docs.openzeppelin.com/contracts-cairo/finance](https://docs.openzeppelin.com/contracts-cairo/4.x/finance)
 
 This crate includes primitives for financial systems.
 

@@ -20,7 +20,7 @@
 /// purpose, as shown in the following ERC20 example:
 ///
 /// See [the documentation]
-/// (https://docs.openzeppelin.com/contracts-cairo/4.0.1/governance.html#usage_2)
+/// (https://docs.openzeppelin.com/contracts-cairo/4.x/governance/votes#usage)
 /// for examples and more details.
 #[starknet::component]
 pub mod VotesComponent {

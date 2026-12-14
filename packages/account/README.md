@@ -5,7 +5,7 @@
 This crate provides components for building account contracts that interact with the network.
 
 - `AccountComponent` validates transactions from signatures over the
-  [STARK Curve](https://docs.starknet.io/architecture-and-concepts/cryptography/#the_stark_curve).
+  [STARK Curve](https://docs.starknet.io/learn/protocol/cryptography#the-stark-curve).
 
 - `EthAccountComponent` validates transactions from signatures over the
   [Secp256k1 curve](https://en.bitcoin.it/wiki/Secp256k1).

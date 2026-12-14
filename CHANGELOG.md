@@ -28,6 +28,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces (#1745)
 - `MultisigAccount` support in the `with_components` macro (#1745)
 
+### Changed
+
+- Reduce Falcon-512 validation gas with a fixed Keccak round schedule and a short SHAKE-256 squeeze path (#1798)
+
 ### Fixed
 
 - `TimelockControllerComponent::getRoleAdmin` delegates to `get_role_admin` instead of calling
@@ -66,7 +70,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- Reduce Falcon-512 validation gas and preset bytecode with a fixed Keccak round schedule and one SHAKE output length check per block (#1798)
 - Bump scarb to v2.18.0 (#1677)
 - Improved macro argument matching through Scarb token spans (#1681)
 

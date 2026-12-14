@@ -5,9 +5,9 @@
 //! Keccak-f[1600] permutation.
 //!
 //! This module implements the Keccak-f[1600] sponge with a 1088-bit rate, 512-bit capacity,
-//! `0x1F` domain separation, and pad10*1 padding. Starknet's `keccak` syscall implements
-//! Keccak-256 with `0x01` padding and a fixed 256-bit output, so this module supplies the
-//! permutation required by SHAKE-256 directly.
+//! `0x1F` domain separation, and pad10*1 padding. Starknet's raw Keccak syscall
+//! exposes only the first 256 bits of the final state. The hash-to-point reader
+//! uses it for a short final prefix and this permutation for full blocks.
 //!
 //! # Packed state representation
 //!
@@ -1426,22 +1426,24 @@ pub(crate) fn theta_then_rounds(
     run_rounds(absorb_round(st, g4, parities))
 }
 
-/// Keep one copy of each uniform round body in the compiled contract. Passing the
+/// Share a pair of rounds per call to amortize the call and constant loads. Passing the
 /// boxed rotation constants avoids carrying every divisor through each call.
 #[inline(never)]
-fn round_stage1(
-    state: ([u128; 12], Lane), rc: u128, constants: Box<RotConstants>,
+fn two_stage1_rounds(
+    state: ([u128; 12], Lane), first: u128, second: u128, constants: Box<RotConstants>,
 ) -> ([u128; 12], Lane) {
     let k = constants.unbox();
-    chi_stage1(rho_pi_stage1(theta_stage1(state, k), k), rc, k)
+    let state = chi_stage1(rho_pi_stage1(theta_stage1(state, k), k), first, k);
+    chi_stage1(rho_pi_stage1(theta_stage1(state, k), k), second, k)
 }
 
 #[inline(never)]
-fn round_stage2(
-    state: ([u128; 12], Lane), rc: u128, constants: Box<RotConstants>,
+fn two_stage2_rounds(
+    state: ([u128; 12], Lane), first: u128, second: u128, constants: Box<RotConstants>,
 ) -> ([u128; 12], Lane) {
     let k = constants.unbox();
-    chi_stage2(rho_pi(theta_stage2(state, k), k), rc, k)
+    let state = chi_stage2(rho_pi(theta_stage2(state, k), k), first, k);
+    chi_stage2(rho_pi(theta_stage2(state, k), k), second, k)
 }
 
 /// The schedule is fixed. Destructuring the constants removes the round counter
@@ -1478,29 +1480,19 @@ pub(crate) fn run_rounds(p: FirstRound) -> ([u128; 10], Row4) {
         ROUND_CONSTANTS;
     // Round 0 absorbs the input. Rounds 1 through 14 keep the first orientation.
     let mut st = chi_stage1(rho_pi_stage1(expand_first_round(p, k), k), rc0, k);
-    st = round_stage1(st, rc1, constants);
-    st = round_stage1(st, rc2, constants);
-    st = round_stage1(st, rc3, constants);
-    st = round_stage1(st, rc4, constants);
-    st = round_stage1(st, rc5, constants);
-    st = round_stage1(st, rc6, constants);
-    st = round_stage1(st, rc7, constants);
-    st = round_stage1(st, rc8, constants);
-    st = round_stage1(st, rc9, constants);
-    st = round_stage1(st, rc10, constants);
-    st = round_stage1(st, rc11, constants);
-    st = round_stage1(st, rc12, constants);
-    st = round_stage1(st, rc13, constants);
-    st = round_stage1(st, rc14, constants);
+    st = two_stage1_rounds(st, rc1, rc2, constants);
+    st = two_stage1_rounds(st, rc3, rc4, constants);
+    st = two_stage1_rounds(st, rc5, rc6, constants);
+    st = two_stage1_rounds(st, rc7, rc8, constants);
+    st = two_stage1_rounds(st, rc9, rc10, constants);
+    st = two_stage1_rounds(st, rc11, rc12, constants);
+    st = two_stage1_rounds(st, rc13, rc14, constants);
     // Round 15 switches orientation for rounds 16 through 22.
     st = chi_stage2(rho_pi_stage1(theta_stage1(st, k), k), rc15, k);
-    st = round_stage2(st, rc16, constants);
-    st = round_stage2(st, rc17, constants);
-    st = round_stage2(st, rc18, constants);
-    st = round_stage2(st, rc19, constants);
-    st = round_stage2(st, rc20, constants);
-    st = round_stage2(st, rc21, constants);
-    st = round_stage2(st, rc22, constants);
+    st = two_stage2_rounds(st, rc16, rc17, constants);
+    st = two_stage2_rounds(st, rc18, rc19, constants);
+    st = two_stage2_rounds(st, rc20, rc21, constants);
+    st = chi_stage2(rho_pi(theta_stage2(st, k), k), rc22, k);
     // Round 23 restores the standard orientation.
     let (
         b00,
@@ -2284,66 +2276,26 @@ impl Rotl1WrapLaneLow of SubHelper<LaneEven, UnitInt<0>> {
 fn rotl1_high(x: LaneHigh, m64: Mask64) -> Lane {
     upcast(sub(add(x, x), m64))
 }
-/// Rotates four lanes (two pairs) left by one arithmetically: doubling shifts
-/// every bit up and each constrained top bit wraps to bit zero; the match arms
-/// apply the per-lane wrap correction.
+/// Double two lanes and correct for each high bit that wraps around.
+#[inline(always)]
+fn rotl1_pair(a: Lane, b: Lane, bo: TwoPow65, m64: Mask64, mask128: Mask128) -> u128 {
+    match split_top_bit(a) {
+        Ok(lo) => match split_top_bit(b) {
+            Ok(hi) => rotl1_pair_ll(lo, hi, bo),
+            Err(hi) => rotl1_pair_lh(lo, hi, bo),
+        },
+        Err(lo) => match split_top_bit(b) {
+            Ok(hi) => rotl1_pair_hl(lo, hi, bo, m64),
+            Err(hi) => rotl1_pair_hh(lo, hi, bo, mask128),
+        },
+    }
+}
+
 #[inline(always)]
 fn rotl1_two_pairs(
     ca: Lane, cb: Lane, cc: Lane, cd: Lane, bo: TwoPow65, m64: Mask64, mask128_full: Mask128,
 ) -> (u128, u128) {
-    match split_top_bit(ca) {
-        Ok(ya) => match split_top_bit(cb) {
-            Ok(yb) => match split_top_bit(cc) {
-                Ok(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_ll(ya, yb, bo), rotl1_pair_ll(yc, yd, bo)),
-                    Err(yd) => (rotl1_pair_ll(ya, yb, bo), rotl1_pair_lh(yc, yd, bo)),
-                },
-                Err(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_ll(ya, yb, bo), rotl1_pair_hl(yc, yd, bo, m64)),
-                    Err(yd) => (rotl1_pair_ll(ya, yb, bo), rotl1_pair_hh(yc, yd, bo, mask128_full)),
-                },
-            },
-            Err(yb) => match split_top_bit(cc) {
-                Ok(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_lh(ya, yb, bo), rotl1_pair_ll(yc, yd, bo)),
-                    Err(yd) => (rotl1_pair_lh(ya, yb, bo), rotl1_pair_lh(yc, yd, bo)),
-                },
-                Err(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_lh(ya, yb, bo), rotl1_pair_hl(yc, yd, bo, m64)),
-                    Err(yd) => (rotl1_pair_lh(ya, yb, bo), rotl1_pair_hh(yc, yd, bo, mask128_full)),
-                },
-            },
-        },
-        Err(ya) => match split_top_bit(cb) {
-            Ok(yb) => match split_top_bit(cc) {
-                Ok(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_hl(ya, yb, bo, m64), rotl1_pair_ll(yc, yd, bo)),
-                    Err(yd) => (rotl1_pair_hl(ya, yb, bo, m64), rotl1_pair_lh(yc, yd, bo)),
-                },
-                Err(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_hl(ya, yb, bo, m64), rotl1_pair_hl(yc, yd, bo, m64)),
-                    Err(yd) => (
-                        rotl1_pair_hl(ya, yb, bo, m64), rotl1_pair_hh(yc, yd, bo, mask128_full),
-                    ),
-                },
-            },
-            Err(yb) => match split_top_bit(cc) {
-                Ok(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (rotl1_pair_hh(ya, yb, bo, mask128_full), rotl1_pair_ll(yc, yd, bo)),
-                    Err(yd) => (rotl1_pair_hh(ya, yb, bo, mask128_full), rotl1_pair_lh(yc, yd, bo)),
-                },
-                Err(yc) => match split_top_bit(cd) {
-                    Ok(yd) => (
-                        rotl1_pair_hh(ya, yb, bo, mask128_full), rotl1_pair_hl(yc, yd, bo, m64),
-                    ),
-                    Err(yd) => (
-                        rotl1_pair_hh(ya, yb, bo, mask128_full),
-                        rotl1_pair_hh(yc, yd, bo, mask128_full),
-                    ),
-                },
-            },
-        },
-    }
+    (rotl1_pair(ca, cb, bo, m64, mask128_full), rotl1_pair(cc, cd, bo, m64, mask128_full))
 }
 /// Rotate-by-one across a mixed single-lane/pair boundary, combining the
 /// top-bit wraps with a pair split.

@@ -189,6 +189,41 @@ fn read_block(state: @[u128; 13], ref out: Array<MsgWord>) {
     read_pair(u3, ref out);
 }
 
+/// Returns the first 32 bytes of the ninth squeeze block. The raw syscall
+/// XORs each 17-lane block into the rate and permutes. The first block
+/// contains the SHAKE domain and padding. Eight zero blocks squeeze again
+/// without changing any lane before the next permutation.
+fn ninth_prefix(input: [u128; 9]) -> u256 {
+    let [a0, a1, l2, l3, l4, m0, m1, m2, m3] = input;
+    let mut lanes: Array<u64> = array![
+        a0.try_into().unwrap(), a1.try_into().unwrap(), l2.try_into().unwrap(),
+        l3.try_into().unwrap(), l4.try_into().unwrap(), m0.try_into().unwrap(),
+        m1.try_into().unwrap(), m2.try_into().unwrap(), m3.try_into().unwrap(), 0x1f, 0, 0, 0, 0, 0,
+        0, 0x8000000000000000,
+    ];
+    // Append each zero rate block without an inner loop over the 17 lanes.
+    for _ in 0_u32..8 {
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+        lanes.append(0);
+    }
+    starknet::SyscallResultTrait::unwrap_syscall(starknet::syscalls::keccak_syscall(lanes.span()))
+}
+
 /// Hashes the 40-byte salt encoded by `(salt_a, salt_b)` and `message_hash` to
 /// 512 accepted words in `[0, REJECT_BOUND)` (see [`MsgWord`] for the deferred
 /// reduction contract).
@@ -227,12 +262,32 @@ pub(crate) fn hash_to_point_shake_512(
     );
 
     let mut coeffs: Array<MsgWord> = array![];
+    let mut blocks: u32 = 0;
     loop {
         read_block(@state, ref coeffs);
         // Check once per block. At entry we have at most 511 accepted words and
         // a block adds at most 68. Only the first 512 belong to the message point.
         if coeffs.len() >= COEFFICIENT_COUNT {
             break;
+        }
+        blocks += 1;
+        // Seven blocks can yield at most 476 words. After eight, the syscall
+        // can finish if the next 16 candidates supply all the missing words.
+        // Limit this shortcut to ten missing words so six candidates can be
+        // rejected without paying for both the syscall and a full permutation.
+        // Keep the prefix separate so additional rejections cannot
+        // duplicate any word when we resume from the unmodified sponge.
+        if blocks == 8 && coeffs.len() >= COEFFICIENT_COUNT - 10 {
+            let head = ninth_prefix([a0, a1, l2, l3, l4, m0, m1, m2, m3]);
+            let mut prefix = array![];
+            read_pair(head.low, ref prefix);
+            if coeffs.len() + prefix.len() < COEFFICIENT_COUNT {
+                read_pair(head.high, ref prefix);
+            }
+            if coeffs.len() + prefix.len() >= COEFFICIENT_COUNT {
+                coeffs.append_span(prefix.span());
+                break;
+            }
         }
         state = keccak_f1600_packed(state);
     }
@@ -320,6 +375,29 @@ mod tests {
             assert_eq!(words.len(), COEFFICIENT_COUNT);
             let actual: u32 = upcast(*words.at(COEFFICIENT_COUNT - 1));
             assert_eq!(actual, *last);
+        }
+    }
+
+    /// Python reference: read hashlib.shake_256(bytes(40) + message.to_bytes(32,
+    /// "little")).digest(1224) as big-endian u16s and keep words below 61445.
+    #[test]
+    fn test_hash_to_point_ninth_block_prefix_and_fallback() {
+        // Message 4 needs ten words and uses both halves of the prefix. Message
+        // 63406 also needs ten but the prefix supplies only nine. Message 60
+        // needs eleven and goes directly to the full permutation.
+        for (message, expected) in [
+            (4, [45446, 35480, 52871, 24766, 53574, 21366, 11286, 10757, 35011, 18554]),
+            (63406, [5898, 45293, 58817, 4155, 15470, 21985, 23706, 60351, 30407, 14485]),
+            (60, [13864, 54545, 12616, 60119, 12315, 5626, 4487, 20250, 6883, 57860]),
+        ]
+            .span() {
+            let words = hash_to_point_shake_512(*message, 0, 0).unwrap();
+            assert_eq!(words.len(), COEFFICIENT_COUNT);
+            let mut tail = words.slice(COEFFICIENT_COUNT - 10, 10);
+            for item in (*expected).span() {
+                let actual: felt252 = upcast(*tail.pop_front().unwrap());
+                assert_eq!(actual, *item);
+            }
         }
     }
 

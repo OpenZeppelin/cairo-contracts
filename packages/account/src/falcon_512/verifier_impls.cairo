@@ -53,7 +53,7 @@ pub impl Falcon512ShakeVerifier of Falcon512SignatureVerifier {
             return false;
         };
         falcon::verify_512_with_hint_canonical(
-            s1.span(), h_ntt.span(), mul_hint.span(), message_point.span(),
+            s1.span(), h_ntt.span(), mul_hint.span(), message_point,
         )
     }
 
@@ -82,7 +82,7 @@ pub impl Falcon512ShakeDirectVerifier of Falcon512SignatureVerifier {
         let Some(message_point) = hash_to_point_shake_512(message_hash, salt_a, salt_b) else {
             return false;
         };
-        falcon::verify_512_direct_u16(s1.span(), h_ntt.span(), message_point.span())
+        falcon::verify_512_direct_u16(s1.span(), h_ntt.span(), message_point)
     }
 
     // The direct class decodes `u16` polynomials, so key validation reuses that

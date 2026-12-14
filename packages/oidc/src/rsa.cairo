@@ -28,8 +28,11 @@ const U96_MAX: felt252 = 0xffffffffffffffffffffffff;
 const TOP_LIMB_MAX: u128 = 0xffffffff;
 const TOP_BIT: u128 = 0x80000000;
 
-const BAD_RSA_HINT: felt252 = 'BAD_RSA_HINT';
-const BAD_SIGNATURE: felt252 = 'BAD_SIGNATURE';
+
+pub mod Errors {
+    pub const BAD_RSA_HINT: felt252 = 'BAD_RSA_HINT';
+    pub const BAD_SIGNATURE: felt252 = 'BAD_SIGNATURE';
+}
 
 /// Panics unless `witness` is exactly one valid `RSA2048SignatureWithHint` for an RS256 signature
 /// of `message` under the 2048-bit modulus of `key` with exponent 65537.
@@ -38,22 +41,22 @@ const BAD_SIGNATURE: felt252 = 'BAD_SIGNATURE';
 /// with `BAD_RSA_HINT`. A well-formed witness that does not prove a valid signature fails with
 /// `BAD_SIGNATURE`, as does a modulus that is even or not exactly 2048 bits.
 pub(crate) fn verify(key: RSA2048PublicKey, witness: Span<felt252>, message: @ByteArray) {
-    assert(witness.len() == WITNESS_LEN, BAD_RSA_HINT);
+    assert(witness.len() == WITNESS_LEN, Errors::BAD_RSA_HINT);
     let mut witness = witness;
 
     let n = decode_modulus(key);
 
-    let s = read_chunks(ref witness, BAD_RSA_HINT);
-    let expected = read_chunks(ref witness, BAD_RSA_HINT);
+    let s = read_chunks(ref witness, Errors::BAD_RSA_HINT);
+    let expected = read_chunks(ref witness, Errors::BAD_RSA_HINT);
     let m = pkcs1_sha256_limbs(compute_sha256_byte_array(message));
     // As in Garaga, the hinted message must be the encoding of the actual signing input.
-    assert(expected == m, BAD_SIGNATURE);
+    assert(expected == m, Errors::BAD_SIGNATURE);
     check_signature_below_modulus(s, n);
 
     let mut x = s;
     for i in 0..REDUCTIONS {
-        let q = read_chunks(ref witness, BAD_RSA_HINT);
-        let r = read_chunks(ref witness, BAD_RSA_HINT);
+        let q = read_chunks(ref witness, Errors::BAD_RSA_HINT);
+        let r = read_chunks(ref witness, Errors::BAD_RSA_HINT);
         let b = if i == REDUCTIONS - 1 {
             s
         } else {
@@ -62,9 +65,9 @@ pub(crate) fn verify(key: RSA2048PublicKey, witness: Span<felt252>, message: @By
         check_reduction(x, b, q, n, r);
         x = r;
     }
-    assert(witness.is_empty(), BAD_RSA_HINT);
+    assert(witness.is_empty(), Errors::BAD_RSA_HINT);
     // The full 256-byte EMSA-PKCS1-v1_5 block is compared; the padding is never parsed.
-    assert(x == m, BAD_SIGNATURE);
+    assert(x == m, Errors::BAD_SIGNATURE);
 }
 
 /// Returns the 24 limbs of the registry modulus. Panics with `BAD_SIGNATURE` unless every limb is
@@ -73,15 +76,15 @@ pub(crate) fn decode_modulus(key: RSA2048PublicKey) -> Span<felt252> {
     let mut key_words = array![];
     key.serialize(ref key_words);
     let mut key_words = key_words.span();
-    let n = read_chunks(ref key_words, BAD_SIGNATURE);
-    assert(to_u128(*n[0]) % 2 == 1, BAD_SIGNATURE);
-    assert(to_u128(*n[21]) >= TOP_BIT, BAD_SIGNATURE);
+    let n = read_chunks(ref key_words, Errors::BAD_SIGNATURE);
+    assert(to_u128(*n[0]) % 2 == 1, Errors::BAD_SIGNATURE);
+    assert(to_u128(*n[21]) >= TOP_BIT, Errors::BAD_SIGNATURE);
     n
 }
 
 /// Panics with `BAD_SIGNATURE` unless the signature representative `s` is below `n`.
 pub(crate) fn check_signature_below_modulus(s: Span<felt252>, n: Span<felt252>) {
-    assert(lt(s, n), BAD_SIGNATURE);
+    assert(lt(s, n), Errors::BAD_SIGNATURE);
 }
 
 /// Pops one 2048-bit value of 24 limbs. Every limb must be below 2^96, limb 21 below 2^32 and
@@ -109,19 +112,18 @@ pub(crate) fn read_chunks(ref source: Span<felt252>, err: felt252) -> Span<felt2
 pub(crate) fn check_reduction(
     a: Span<felt252>, b: Span<felt252>, q: Span<felt252>, n: Span<felt252>, r: Span<felt252>,
 ) {
-    assert(lt(r, n), BAD_SIGNATURE);
+    assert(lt(r, n), Errors::BAD_SIGNATURE);
     let lhs = normalize(product(a, b).span(), [].span());
     let rhs = normalize(product(q, n).span(), r);
-    assert(lhs == rhs, BAD_SIGNATURE);
+    assert(lhs == rhs, Errors::BAD_SIGNATURE);
 }
 
 /// The 47 base-2^96 coefficients of a * b, low to high: `coeff[k] = sum of a[i] * b[j]` over all
 /// `i + j == k`, not yet carried.
 ///
-/// The same sum as nested loops over spans costs a bounds check and a span
-/// pop per term and nearly tripled the gas of the whole token check (140M vs 58M). Straight-line
-/// code lets each of the 576 terms be one mul and one add in the trace, which also matters for
-/// the prover's memory.
+/// Nested loops over spans pay a bounds check and a span pop per term in addition to the
+/// multiply and add. Straight-line code lets each of the 576 terms be one mul and one add in
+/// the trace, which also matters for the prover's memory.
 fn product(mut a: Span<felt252>, mut b: Span<felt252>) -> Array<felt252> {
     let [
         a0,

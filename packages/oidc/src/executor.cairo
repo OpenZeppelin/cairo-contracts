@@ -39,6 +39,16 @@ pub mod ProverExecutor {
     #[storage]
     struct Storage {}
 
+    pub mod Errors {
+        pub const DIRECT_ONLY: felt252 = 'DIRECT_ONLY';
+        pub const ONE_CALL_ONLY: felt252 = 'ONE_CALL_ONLY';
+        pub const PROVE_OIDC_RECOVERY_ONLY: felt252 = 'PROVE_OIDC_RECOVERY_ONLY';
+        pub const V3_ONLY: felt252 = 'V3_ONLY';
+        pub const NO_BOUNDS: felt252 = 'NO_BOUNDS';
+        pub const NO_TIP: felt252 = 'NO_TIP';
+        pub const VIRTUAL_ONLY: felt252 = 'VIRTUAL_ONLY';
+    }
+
     #[abi(embed_v0)]
     impl ProverExecutorImpl of IProverExecutor<ContractState> {
         fn __validate__(self: @ContractState, calls: Array<Call>) -> felt252 {
@@ -47,7 +57,7 @@ pub mod ProverExecutor {
         }
 
         fn __execute__(ref self: ContractState, calls: Array<Call>) -> Array<Span<felt252>> {
-            assert(get_caller_address().is_zero(), 'DIRECT_ONLY');
+            assert(get_caller_address().is_zero(), Errors::DIRECT_ONLY);
             check(calls.span());
             let call = calls.at(0);
             array![call_contract_syscall(*call.to, *call.selector, *call.calldata).unwrap_syscall()]
@@ -55,19 +65,20 @@ pub mod ProverExecutor {
     }
 
     fn check(calls: Span<Call>) {
-        assert(calls.len() == 1, 'ONE_CALL_ONLY');
+        assert(calls.len() == 1, Errors::ONE_CALL_ONLY);
         assert(
-            *calls.at(0).selector == selector!("prove_oidc_recovery"), 'PROVE_OIDC_RECOVERY_ONLY',
+            *calls.at(0).selector == selector!("prove_oidc_recovery"),
+            Errors::PROVE_OIDC_RECOVERY_ONLY,
         );
         let info = get_tx_info().unbox();
         // The price check below assumes V3 resource bounds. Pin the version, and allow its
         // fee-estimation variant, so that an empty bounds list cannot pass.
         let version: u256 = info.version.into();
-        assert(version == 3 || version == QUERY_OFFSET + 3, 'V3_ONLY');
-        assert(info.resource_bounds.len() > 0, 'NO_BOUNDS');
-        assert(info.tip == 0, 'NO_TIP');
+        assert(version == 3 || version == QUERY_OFFSET + 3, Errors::V3_ONLY);
+        assert(info.resource_bounds.len() > 0, Errors::NO_BOUNDS);
+        assert(info.tip == 0, Errors::NO_TIP);
         for bound in info.resource_bounds {
-            assert(*bound.max_price_per_unit == 0, 'VIRTUAL_ONLY');
+            assert(*bound.max_price_per_unit == 0, Errors::VIRTUAL_ONLY);
         }
     }
 }

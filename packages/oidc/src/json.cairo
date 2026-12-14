@@ -2,7 +2,7 @@
 // OpenZeppelin Contracts for Cairo v4.0.1 (oidc/src/json.cairo)
 
 use core::num::traits::{CheckedAdd, CheckedMul};
-use crate::encoding::validate_utf8;
+use crate::encoding::{Errors as EncodingErrors, validate_utf8};
 
 /// Decoded length bound of the `kid` header member, in bytes.
 const MAX_KID_LEN: usize = 128;
@@ -12,6 +12,16 @@ const MAX_AUD_LEN: usize = 512;
 const MAX_SUB_LEN: usize = 255;
 /// Deepest accepted nesting of a skipped value. The top-level object is depth 0.
 const MAX_DEPTH: u32 = 4;
+
+pub mod Errors {
+    pub const BAD_HEADER: felt252 = 'BAD_HEADER';
+    pub const MISSING_CLAIM: felt252 = 'MISSING_CLAIM';
+    pub const UNKNOWN_ISSUER: felt252 = 'UNKNOWN_ISSUER';
+    pub const BAD_PAYLOAD: felt252 = 'BAD_PAYLOAD';
+    pub const BAD_NBF: felt252 = 'BAD_NBF';
+    pub const NOT_FLAT: felt252 = 'NOT_FLAT';
+    pub const BAD_AZP: felt252 = 'BAD_AZP';
+}
 
 /// Which members an object consumes.
 #[derive(Copy, Drop, PartialEq)]
@@ -61,10 +71,10 @@ pub(crate) fn canonical_issuer() -> ByteArray {
 /// JSON without interpretation, so the cost stays linear in the header.
 pub(crate) fn parse_header(bytes: Span<u8>) -> ByteArray {
     let m = parse(bytes, Profile::Header);
-    assert(to_bytes(m.alg.expect('BAD_HEADER')) == "RS256", 'BAD_HEADER');
-    let kid = m.kid.expect('BAD_HEADER');
-    assert(!kid.is_empty(), 'BAD_HEADER');
-    assert(kid.len() <= MAX_KID_LEN, 'BOUND_EXCEEDED');
+    assert(to_bytes(m.alg.expect(Errors::BAD_HEADER)) == "RS256", Errors::BAD_HEADER);
+    let kid = m.kid.expect(Errors::BAD_HEADER);
+    assert(!kid.is_empty(), Errors::BAD_HEADER);
+    assert(kid.len() <= MAX_KID_LEN, EncodingErrors::BOUND_EXCEEDED);
     to_bytes(kid)
 }
 
@@ -78,23 +88,23 @@ pub(crate) fn parse_header(bytes: Span<u8>) -> ByteArray {
 /// skipped as validated JSON: nothing skipped is read, so the cost stays linear in the payload.
 pub(crate) fn parse_payload(bytes: Span<u8>) -> Claims {
     let m = parse(bytes, Profile::Payload);
-    let iss = to_bytes(m.iss.expect('MISSING_CLAIM'));
-    assert(iss == canonical_issuer() || iss == "accounts.google.com", 'UNKNOWN_ISSUER');
-    let aud = m.aud.expect('MISSING_CLAIM');
-    let sub = m.sub.expect('MISSING_CLAIM');
-    assert(aud.len() <= MAX_AUD_LEN && sub.len() <= MAX_SUB_LEN, 'BOUND_EXCEEDED');
-    printable(aud, 'BAD_PAYLOAD');
-    printable(sub, 'BAD_PAYLOAD');
-    let iat = m.iat.expect('MISSING_CLAIM');
-    let exp = m.exp.expect('MISSING_CLAIM');
-    assert(iat < exp, 'BAD_PAYLOAD');
+    let iss = to_bytes(m.iss.expect(Errors::MISSING_CLAIM));
+    assert(iss == canonical_issuer() || iss == "accounts.google.com", Errors::UNKNOWN_ISSUER);
+    let aud = m.aud.expect(Errors::MISSING_CLAIM);
+    let sub = m.sub.expect(Errors::MISSING_CLAIM);
+    assert(aud.len() <= MAX_AUD_LEN && sub.len() <= MAX_SUB_LEN, EncodingErrors::BOUND_EXCEEDED);
+    printable(aud, Errors::BAD_PAYLOAD);
+    printable(sub, Errors::BAD_PAYLOAD);
+    let iat = m.iat.expect(Errors::MISSING_CLAIM);
+    let exp = m.exp.expect(Errors::MISSING_CLAIM);
+    assert(iat < exp, Errors::BAD_PAYLOAD);
     if let Some(nbf) = m.nbf {
-        assert(nbf <= iat, 'BAD_NBF');
+        assert(nbf <= iat, Errors::BAD_NBF);
     }
     Claims {
         aud: to_bytes(aud),
         sub: to_bytes(sub),
-        nonce: to_bytes(m.nonce.expect('MISSING_CLAIM')),
+        nonce: to_bytes(m.nonce.expect(Errors::MISSING_CLAIM)),
         exp,
     }
 }
@@ -103,9 +113,9 @@ pub(crate) fn parse_payload(bytes: Span<u8>) -> Claims {
 fn parse(mut input: Span<u8>, profile: Profile) -> Members {
     validate_utf8(input);
     let err = if profile == Profile::Header {
-        'BAD_HEADER'
+        Errors::BAD_HEADER
     } else {
-        'BAD_PAYLOAD'
+        Errors::BAD_PAYLOAD
     };
     let mut m = Default::default();
     object(ref input, profile, 0, err, ref m);
@@ -190,7 +200,7 @@ fn string_value(ref input: Span<u8>, escapes: bool, err: felt252) -> Span<u8> {
 
 /// Reads a consumed string claim: flat, unescaped.
 fn claim_string(ref input: Span<u8>, err: felt252) -> Span<u8> {
-    assert(peek(input) != '[' && peek(input) != '{', 'NOT_FLAT');
+    assert(peek(input) != '[' && peek(input) != '{', Errors::NOT_FLAT);
     string_value(ref input, false, err)
 }
 
@@ -211,7 +221,7 @@ fn integer_part(ref input: Span<u8>, err: felt252) {
 
 /// Reads a consumed numeric claim: `0` or a nonzero digit followed by digits, within `u64`.
 fn timestamp(ref input: Span<u8>, err: felt252) -> u64 {
-    assert(peek(input) != '[' && peek(input) != '{', 'NOT_FLAT');
+    assert(peek(input) != '[' && peek(input) != '{', Errors::NOT_FLAT);
     let start = input;
     integer_part(ref input, err);
     let mut value: u64 = 0;
@@ -279,7 +289,7 @@ fn object(ref input: Span<u8>, profile: Profile, depth: u32, err: felt252, ref m
         } else if profile == Profile::Header && key == 'kid' {
             put(ref m.kid, claim_string(ref input, err), err);
         } else if profile == Profile::Header && key == 'crit' {
-            core::panic_with_felt252('BAD_HEADER');
+            core::panic_with_felt252(Errors::BAD_HEADER);
         } else if profile == Profile::Payload {
             match key {
                 'iss' => put(ref m.iss, claim_string(ref input, err), err),
@@ -287,7 +297,9 @@ fn object(ref input: Span<u8>, profile: Profile, depth: u32, err: felt252, ref m
                 'sub' => put(ref m.sub, claim_string(ref input, err), err),
                 'nonce' => put(ref m.nonce, claim_string(ref input, err), err),
                 'azp' => put(
-                    ref m.azp, printable(claim_string(ref input, 'BAD_AZP'), 'BAD_AZP'), err,
+                    ref m.azp,
+                    printable(claim_string(ref input, Errors::BAD_AZP), Errors::BAD_AZP),
+                    err,
                 ),
                 'exp' => put(ref m.exp, timestamp(ref input, err), err),
                 'iat' => put(ref m.iat, timestamp(ref input, err), err),
@@ -317,8 +329,8 @@ fn skip_value(ref input: Span<u8>, profile: Profile, depth: u32, err: felt252, r
     let c = peek(input);
     if c == '{' || c == '[' {
         // Header members are always scalar. Nested values may reach depth 4.
-        assert(profile != Profile::Header, 'NOT_FLAT');
-        assert(depth < MAX_DEPTH, 'BOUND_EXCEEDED');
+        assert(profile != Profile::Header, Errors::NOT_FLAT);
+        assert(depth < MAX_DEPTH, EncodingErrors::BOUND_EXCEEDED);
         if c == '{' {
             object(ref input, Profile::Nested, depth + 1, err, ref m);
         } else {

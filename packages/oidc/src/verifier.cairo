@@ -11,6 +11,13 @@ pub const MESSAGE_TAG: felt252 = 'OZ_OIDC_REC_V1';
 /// Length of the coarse expiry bucket, in seconds.
 pub const EXPIRY_BUCKET: u64 = 900;
 
+pub mod Errors {
+    pub const ZERO_PEPPER: felt252 = 'ZERO_PEPPER';
+    pub const ZERO_IDENTITY: felt252 = 'ZERO_IDENTITY';
+    pub const INVALID_CALLER: felt252 = 'INVALID_CALLER';
+    pub const NONCE_MISMATCH: felt252 = 'NONCE_MISMATCH';
+}
+
 /// The account state and key transition that a token's nonce authorizes.
 #[derive(Copy, Drop)]
 pub(crate) struct Transition {
@@ -27,14 +34,14 @@ pub(crate) struct Transition {
 /// prototype. The parser has already accepted the issuer spelling and validated `aud` and `sub`.
 /// Panics on a zero pepper or a zero identity.
 pub(crate) fn identity(claims: @Claims, pepper: felt252) -> felt252 {
-    assert(pepper != 0, 'ZERO_PEPPER');
+    assert(pepper != 0, Errors::ZERO_PEPPER);
     let mut words = array![];
     canonical_issuer().serialize(ref words);
     claims.aud.serialize(ref words);
     claims.sub.serialize(ref words);
     words.append(pepper);
     let result = poseidon_hash_span(words.span());
-    assert(result != 0, 'ZERO_IDENTITY');
+    assert(result != 0, Errors::ZERO_IDENTITY);
     result
 }
 
@@ -75,7 +82,7 @@ pub mod OidcRecoveryVerifier {
     use crate::json::{canonical_issuer, parse_header, parse_payload};
     use crate::registry::{IJwkRegistryReaderDispatcher, IJwkRegistryReaderDispatcherTrait};
     use crate::rsa;
-    use super::{MESSAGE_TAG, Transition, coarse_expiry, identity, nonce};
+    use super::{Errors, MESSAGE_TAG, Transition, coarse_expiry, identity, nonce};
 
     /// Decoded size bound of the protected header, in bytes.
     const MAX_HEADER_LEN: usize = 512;
@@ -121,7 +128,7 @@ pub mod OidcRecoveryVerifier {
         ) {
             // Only the single-call executor, entered directly by the protocol, may call. Nothing
             // can then write to the registry earlier in the same transaction.
-            assert(get_caller_address() == PROVER_EXECUTOR, 'INVALID_CALLER');
+            assert(get_caller_address() == PROVER_EXECUTOR, Errors::INVALID_CALLER);
             let kid = parse_header(decode_segment(@header_b64, MAX_HEADER_LEN));
             let claims = parse_payload(decode_segment(@payload_b64, MAX_PAYLOAD_LEN));
 
@@ -142,7 +149,7 @@ pub mod OidcRecoveryVerifier {
                 new_key,
                 anchor,
             };
-            assert(claims.nonce == nonce(t, blinder), 'NONCE_MISMATCH');
+            assert(claims.nonce == nonce(t, blinder), Errors::NONCE_MISMATCH);
             let id = identity(@claims, pepper);
             let epoch = registry.revocation_count();
 

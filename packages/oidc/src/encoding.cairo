@@ -5,10 +5,14 @@
 // prototype at commit e1681348afbf5fc55ea410ea7ef93e1df575e969, Copyright (c) 2026 Keep Starknet
 // Strange, used under the MIT License. See the package README for the full notice.
 
-const BAD_LENGTH: felt252 = 'B64_BAD_LENGTH';
-const BAD_CHAR: felt252 = 'B64_BAD_CHAR';
-const BAD_UTF8: felt252 = 'BAD_UTF8';
 const POW120: NonZero<u128> = 0x1000000000000000000000000000000;
+
+pub mod Errors {
+    pub const BAD_LENGTH: felt252 = 'B64_BAD_LENGTH';
+    pub const BAD_CHAR: felt252 = 'B64_BAD_CHAR';
+    pub const BAD_UTF8: felt252 = 'BAD_UTF8';
+    pub const BOUND_EXCEEDED: felt252 = 'BOUND_EXCEEDED';
+}
 
 /// Decodes one canonical, unpadded base64url segment whose decoded length is at most
 /// `decoded_limit` bytes.
@@ -18,9 +22,9 @@ const POW120: NonZero<u128> = 0x1000000000000000000000000000000;
 /// string has exactly one accepted encoding.
 pub(crate) fn decode_segment(encoded: @ByteArray, decoded_limit: usize) -> Span<u8> {
     let len = encoded.len();
-    assert(len <= (decoded_limit * 4 + 2) / 3, 'BOUND_EXCEEDED');
+    assert(len <= (decoded_limit * 4 + 2) / 3, Errors::BOUND_EXCEEDED);
     let remainder = len % 4;
-    assert(remainder != 1, BAD_LENGTH);
+    assert(remainder != 1, Errors::BAD_LENGTH);
     let mut out = array![];
     let mut acc: u32 = 0;
     let mut count: u32 = 0;
@@ -40,12 +44,12 @@ pub(crate) fn decode_segment(encoded: @ByteArray, decoded_limit: usize) -> Span<
     if remainder == 2 {
         // 12 bits: one byte and four unused bits.
         let (b0, unused) = DivRem::div_rem(acc, 0x10);
-        assert(unused == 0, BAD_LENGTH);
+        assert(unused == 0, Errors::BAD_LENGTH);
         out.append(b0.try_into().unwrap());
     } else if remainder == 3 {
         // 18 bits: two bytes and two unused bits.
         let (value, unused) = DivRem::div_rem(acc, 0x4);
-        assert(unused == 0, BAD_LENGTH);
+        assert(unused == 0, Errors::BAD_LENGTH);
         let (b0, b1) = DivRem::div_rem(value, 0x100);
         out.append(b0.try_into().unwrap());
         out.append(b1.try_into().unwrap());
@@ -114,7 +118,7 @@ const DIGITS: [u8; 256] = [
 /// Returns the value of one base64url digit, panicking on any other byte.
 fn digit(byte: u8) -> u32 {
     let value = *DIGITS.span()[byte.into()];
-    assert(value != 255, BAD_CHAR);
+    assert(value != 255, Errors::BAD_CHAR);
     value.into()
 }
 
@@ -143,13 +147,13 @@ pub(crate) fn validate_utf8(mut bytes: Span<u8>) {
         } else if c >= 0xf1 && c <= 0xf3 {
             (3, 0x80, 0xbf)
         } else {
-            core::panic_with_felt252(BAD_UTF8)
+            core::panic_with_felt252(Errors::BAD_UTF8)
         };
-        let second = *bytes.pop_front().expect(BAD_UTF8);
-        assert(second >= low && second <= high, BAD_UTF8);
+        let second = *bytes.pop_front().expect(Errors::BAD_UTF8);
+        assert(second >= low && second <= high, Errors::BAD_UTF8);
         for _ in 1..count {
-            let next = *bytes.pop_front().expect(BAD_UTF8);
-            assert(next >= 0x80 && next <= 0xbf, BAD_UTF8);
+            let next = *bytes.pop_front().expect(Errors::BAD_UTF8);
+            assert(next >= 0x80 && next <= 0xbf, Errors::BAD_UTF8);
         }
     }
 }

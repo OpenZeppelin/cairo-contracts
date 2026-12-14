@@ -114,7 +114,7 @@ Sierra version or permitted libfuncs.
 
 ### Validation resources
 
-With Scarb 2.18.0 and Starknet Foundry 0.64.0, the reference-vector transaction validations use
+With Scarb 2.22.0 and Starknet Foundry 0.65.0, the reference-vector transaction validations use
 approximately 32 million Sierra gas for the hint strategy and 44 million for direct. Against
 Starknet's [documented 100 million validation-gas limit](https://docs.starknet.io/learn/cheatsheets/chain-info),
 that leaves roughly 68% and 56% headroom for these vectors. These measurements are not worst-case
@@ -148,8 +148,8 @@ with `n`. Callers can minimize validation work by supplying the smallest valid s
 Both the quorum and the signature record count are capped at `MAX_QUORUM` to limit validation
 work. The signer set itself is not capped.
 
-With Scarb 2.18.0 and Starknet Foundry 0.64.0, the 32-record reference-vector transaction
-validation uses approximately 4.7 million L2 gas, compared with the
+With Scarb 2.22.0 and Starknet Foundry 0.65.0, the 32-record reference-vector transaction
+validation uses approximately 4.6 million L2 gas, compared with the
 [100 million validation-gas limit](https://docs.starknet.io/learn/cheatsheets/chain-info).
 This measurement uses a matching deployment and signature-setup baseline; it is not a worst-case
 bound or a public-network deployment check. Recheck the complete validation path after adding

@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 628
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -19,7 +19,6 @@ pub enum MyEnum {
 }
 pub const MY_ENUM_TYPE_HASH: felt252 =
     0x3c7d0abfeb251d79dfafa4f0249bcd5f6d8c28dc3a75c25fefa455af910915;
-
 
 
 Diagnostics:

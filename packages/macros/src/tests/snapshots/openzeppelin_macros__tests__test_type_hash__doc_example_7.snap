@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 861
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -15,12 +15,11 @@ pub enum MyEnum {
 }
 pub fn __MY_ENUM_encoded_type() {
     println!(
-        "\"My Enum\"(\"Token Amount\"(\"TokenAmount\"),\"NFT ID\"(\"NftId\"),\"Number\"(\"u256\"))\"NftId\"(\"collection_address\":\"ContractAddress\",\"token_id\":\"u256\")\"TokenAmount\"(\"token_address\":\"ContractAddress\",\"amount\":\"u256\")\"u256\"(\"low\":\"u128\",\"high\":\"u128\")",
+        "\"My Enum\"(\"Token Amount\"(\"TokenAmount\"),\"NFT ID\"(\"NftId\"),\"Number\"(\"u256\"))\"NftId\"(\"collection_address\":\"ContractAddress\",\"token_id\":\"u256\")\"TokenAmount\"(\"token_address\":\"ContractAddress\",\"amount\":\"u256\")\"u256\"(\"low\":\"u128\",\"high\":\"u128\")"
     );
 }
 pub const MY_ENUM_TYPE_HASH: felt252 =
     0x39dd19c7e5c5f89e084b78a26200b712c6ae3265f2bae774471c588858421b7;
-
 
 
 Diagnostics:

@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 109
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -23,12 +23,11 @@ pub struct MyType {
 }
 pub fn __MY_TYPE_encoded_type() {
     println!(
-        "\"MyType\"(\"name\":\"felt\",\"enabled\":\"bool\",\"description\":\"string\",\"version\":\"shortstring\",\"class_hash\":\"ClassHash\",\"contract_address\":\"ContractAddress\",\"timestamp\":\"timestamp\",\"selector\":\"selector\",\"u128_member\":\"u128\",\"i128_member\":\"i128\")",
+        "\"MyType\"(\"name\":\"felt\",\"enabled\":\"bool\",\"description\":\"string\",\"version\":\"shortstring\",\"class_hash\":\"ClassHash\",\"contract_address\":\"ContractAddress\",\"timestamp\":\"timestamp\",\"selector\":\"selector\",\"u128_member\":\"u128\",\"i128_member\":\"i128\")"
     );
 }
 pub const MY_TYPE_TYPE_HASH: felt252 =
     0xcf951320a99a69a4295fa68a048efb46fef4b20163adcae37a86e8d133eb5c;
-
 
 
 Diagnostics:

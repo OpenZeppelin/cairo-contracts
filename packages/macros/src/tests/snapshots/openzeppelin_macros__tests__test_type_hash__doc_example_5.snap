@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 825
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -17,12 +17,11 @@ pub enum MyEnum {
 }
 pub fn __MY_ENUM_encoded_type() {
     println!(
-        "\"My Enum\"(\"Member 1\"(\"felt*\"),\"Member 2\"(\"u128*\"),\"Timestamps\"(\"timestamp*\"),\"Name and Last Name\"(\"shortstring\",\"shortstring\"))",
+        "\"My Enum\"(\"Member 1\"(\"felt*\"),\"Member 2\"(\"u128*\"),\"Timestamps\"(\"timestamp*\"),\"Name and Last Name\"(\"shortstring\",\"shortstring\"))"
     );
 }
 pub const MY_ENUM_TYPE_HASH: felt252 =
     0x9e3e1ebad4448a8344b3318f9cfda5df237588fd8328e1c2968635f09c735d;
-
 
 
 Diagnostics:

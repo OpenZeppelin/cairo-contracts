@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 1352
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -15,7 +15,7 @@ pub mod MyContract {
     use openzeppelin_token::erc1155::ERC1155ReceiverComponent;
 
     component!(
-        path: ERC1155ReceiverComponent, storage: erc1155_receiver, event: ERC1155ReceiverEvent,
+        path: ERC1155ReceiverComponent, storage: erc1155_receiver, event: ERC1155ReceiverEvent
     );
 
     impl ERC1155ReceiverInternalImpl = ERC1155ReceiverComponent::InternalImpl<ContractState>;

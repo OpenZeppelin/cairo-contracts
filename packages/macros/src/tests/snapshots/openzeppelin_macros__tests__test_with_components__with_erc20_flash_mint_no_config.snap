@@ -1,6 +1,6 @@
 ---
 source: src/tests/test_with_components.rs
-assertion_line: 286
+assertion_line: 321
 expression: result
 ---
 TokenStream:
@@ -27,7 +27,7 @@ pub mod MyToken {
 
     component!(path: ERC20Component, storage: erc20, event: ERC20Event);
     component!(
-        path: ERC20FlashMintComponent, storage: erc20_flash_mint, event: ERC20FlashMintEvent,
+        path: ERC20FlashMintComponent, storage: erc20_flash_mint, event: ERC20FlashMintEvent
     );
 
     impl ERC20InternalImpl = ERC20Component::InternalImpl<ContractState>;

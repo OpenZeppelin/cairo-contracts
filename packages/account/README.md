@@ -268,7 +268,8 @@ entry point. Native transaction and SRC9 validation require an installed key.
 A payer the wallet chooses can deploy and call `recover_owner` in one invoke carrying the SNIP-36
 proof and its facts. The first key installs immediately. Later recoveries wait 48 hours and can be
 finalized during the following seven days, including both endpoints. The proof base block can be at
-most 1,000 blocks old at submission. The delay protects only this queued path. Monitor
+most 1,000 blocks old when the recovery transaction executes, so leave time for inclusion.
+The delay protects only this queued path. Monitor
 `OidcRecoveryQueued` with an alert the signing origin does not control, so an owner with a copy of
 the key outside that origin can cancel an unexpected recovery before it finalizes.
 
@@ -282,6 +283,20 @@ registered, and it signs only with a key the previous class left in `Account_pub
 `EthAccountUpgradeable` does not use. Do not upgrade an account class without compatible
 recovery state into `OidcRecoveryAccountUpgradeable`. An account that returns from a compatible
 recovery class keeps its enrollment.
+
+The class fixes the verifier, the verifier fixes the registry and the executor, and the token profile, the proof-output markers and the maximum proof age are fixed with them. Only the owner key can move an account to another class:
+
+| Change | Owner with the key | Owner without the key, nothing queued | Recovery already queued |
+| --- | --- | --- | --- |
+| The registry stops answering | Keeps signing and can upgrade to a class whose verifier uses another registry | Cannot recover | Cannot finalize: finalization reads the epoch through the verifier |
+| The revoker advances the epoch | Unaffected | Proves again under the new epoch | Fails with `OidcRecovery: revoked`; queue it again with a new proof |
+| The verifier, the executor or the token profile must change | Upgrades to a class that pins the replacement | Can recover only while the pinned verifier and executor still accept its token | Finalizes while the registry answers |
+| The network changes the proof-output markers or stops accepting the V1 proofs | Unaffected | Cannot recover on this class | Finalizes while the registry answers |
+| Proving takes longer than the maximum proof age allows | Can upgrade to a class with a longer limit | Cannot recover | Unaffected |
+| The OAuth client, the pepper or the hosted origin is lost | Keeps signing; after losing the origin, only with an independent copy of the key or another signing path | Cannot start a recovery | Finalizes while the registry answers |
+
+A queued recovery finalizes only while its epoch, generation and window stay valid. No contract mechanism restores recovery for an owner without the key. Announce such a change early enough for owners who can still sign to upgrade or export their key.
+
 The preset exposes
 [`OidcRecoveryAccountUpgradeableABI`](../presets/src/interfaces/oidc_recovery_account.cairo),
 including `IOidcRecovery`. See the [trust model](../oidc/README.md#trust-model) and
@@ -319,7 +334,8 @@ including `IOidcRecovery`. See the [trust model](../oidc/README.md#trust-model) 
 
 | Error constant | Revert reason | Condition |
 | --- | --- | --- |
-| `RECOVERY_RETIRED` | `OidcRecovery: retired` | Zero identity at enrollment, or recovery or retirement after retirement |
+| `RECOVERY_RETIRED` | `OidcRecovery: retired` | Recovery or retirement after retirement |
+| `INVALID_IDENTITY` | `OidcRecovery: invalid identity` | Zero identity at enrollment |
 | `INVALID_NEW_KEY` | `OidcRecovery: invalid new key` | Proposed key is zero or equals the current key |
 | `NO_PROOF_FACTS` | `OidcRecovery: no proof facts` | Transaction proof-facts span is empty |
 | `MALFORMED_PROOF_FACTS` | `OidcRecovery: malformed facts` | Envelope decoding, trailing data or marker check failed |

@@ -62,14 +62,6 @@ fn push_word(word: Word16, ref out: Array<MsgWord>) {
     }
 }
 
-/// Accepts a candidate word below [`REJECT_BOUND`] unless the output is complete.
-#[inline(always)]
-fn push_word_checked(word: Word16, ref out: Array<MsgWord>) {
-    if out.len() != COEFFICIENT_COUNT {
-        push_word(word, ref out);
-    }
-}
-
 impl RejectSplit of ConstrainHelper<Word16, 61445> {
     type LowT = MsgWord;
     type HighT = BoundedInt<61445, 65535>;
@@ -151,18 +143,18 @@ fn words4(swapped: u128) -> (Word16, Word16, Word16, Word16) {
     (w0, w1, w2, w3)
 }
 
-/// Pushes a packed lane pair's eight candidate words, stopping at 512 outputs.
+/// Filters a packed lane pair's eight candidate words in stream order.
 #[inline(always)]
-fn read_pair_checked(w: u128, ref out: Array<MsgWord>) {
+fn read_pair(w: u128, ref out: Array<MsgWord>) {
     let (w0, w1, w2, w3, w4, w5, w6, w7) = words8(swap_words(w));
-    push_word_checked(w0, ref out);
-    push_word_checked(w1, ref out);
-    push_word_checked(w2, ref out);
-    push_word_checked(w3, ref out);
-    push_word_checked(w4, ref out);
-    push_word_checked(w5, ref out);
-    push_word_checked(w6, ref out);
-    push_word_checked(w7, ref out);
+    push_word(w0, ref out);
+    push_word(w1, ref out);
+    push_word(w2, ref out);
+    push_word(w3, ref out);
+    push_word(w4, ref out);
+    push_word(w5, ref out);
+    push_word(w6, ref out);
+    push_word(w7, ref out);
 }
 
 /// Reads one squeezed block's 68 candidate words from the packed state in stream
@@ -171,31 +163,30 @@ fn read_pair_checked(w: u128, ref out: Array<MsgWord>) {
 /// Packed layout (see `shake256`): positions 0..3 are the row pairs
 /// `(lane[5y], lane[5y + 1])`, positions 5..7 the row pairs
 /// `(lane[5y + 2], lane[5y + 3])`, position 10 is `(lane4, lane9)`, and position 11
-/// holds rate lane 14 in its low half. Every word is pushed through the completion
-/// check: an unchecked full-block path measures no cheaper and costs bytecode.
+/// holds rate lane 14 in its low half. The caller truncates the final block to the required prefix.
 fn read_block(state: @[u128; 13], ref out: Array<MsgWord>) {
     let [u0, u1, u2, u3, _, v0, v1, v2, _, _, col4, col14, _] = *state;
     let (g0, g1, g2, g3, g4, g5, g6, g7) = words8(swap_words(col4));
-    read_pair_checked(u0, ref out);
-    read_pair_checked(v0, ref out);
-    push_word_checked(g0, ref out);
-    push_word_checked(g1, ref out);
-    push_word_checked(g2, ref out);
-    push_word_checked(g3, ref out);
-    read_pair_checked(u1, ref out);
-    read_pair_checked(v1, ref out);
-    push_word_checked(g4, ref out);
-    push_word_checked(g5, ref out);
-    push_word_checked(g6, ref out);
-    push_word_checked(g7, ref out);
-    read_pair_checked(u2, ref out);
-    read_pair_checked(v2, ref out);
+    read_pair(u0, ref out);
+    read_pair(v0, ref out);
+    push_word(g0, ref out);
+    push_word(g1, ref out);
+    push_word(g2, ref out);
+    push_word(g3, ref out);
+    read_pair(u1, ref out);
+    read_pair(v1, ref out);
+    push_word(g4, ref out);
+    push_word(g5, ref out);
+    push_word(g6, ref out);
+    push_word(g7, ref out);
+    read_pair(u2, ref out);
+    read_pair(v2, ref out);
     let (h0, h1, h2, h3) = words4(swap_words(col14));
-    push_word_checked(h0, ref out);
-    push_word_checked(h1, ref out);
-    push_word_checked(h2, ref out);
-    push_word_checked(h3, ref out);
-    read_pair_checked(u3, ref out);
+    push_word(h0, ref out);
+    push_word(h1, ref out);
+    push_word(h2, ref out);
+    push_word(h3, ref out);
+    read_pair(u3, ref out);
 }
 
 /// Hashes the 40-byte salt encoded by `(salt_a, salt_b)` and `message_hash` to
@@ -205,7 +196,7 @@ fn read_block(state: @[u128; 13], ref out: Array<MsgWord>) {
 /// Returns `None` if either salt felt exceeds 20 bytes.
 pub(crate) fn hash_to_point_shake_512(
     message_hash: felt252, salt_a: felt252, salt_b: felt252,
-) -> Option<Array<MsgWord>> {
+) -> Option<Span<MsgWord>> {
     let sa: u256 = salt_a.into();
     let sb: u256 = salt_b.into();
     if sa >= TWO_POW_160 || sb >= TWO_POW_160 {
@@ -238,12 +229,14 @@ pub(crate) fn hash_to_point_shake_512(
     let mut coeffs: Array<MsgWord> = array![];
     loop {
         read_block(@state, ref coeffs);
-        if coeffs.len() == COEFFICIENT_COUNT {
+        // Check once per block. At entry we have at most 511 accepted words and
+        // a block adds at most 68. Only the first 512 belong to the message point.
+        if coeffs.len() >= COEFFICIENT_COUNT {
             break;
         }
         state = keccak_f1600_packed(state);
     }
-    Some(coeffs)
+    Some(coeffs.span().slice(0, COEFFICIENT_COUNT))
 }
 
 #[cfg(test)]
@@ -251,7 +244,7 @@ mod tests {
     use openzeppelin_corelib_imports::bounded_int::upcast;
     use crate::falcon_512::COEFFICIENT_COUNT;
     use crate::falcon_512::zq::Q32;
-    use super::{MsgWord, REJECT_BOUND, TWO_POW_160, hash_to_point_shake_512, push_word_checked};
+    use super::{MsgWord, REJECT_BOUND, TWO_POW_160, hash_to_point_shake_512, push_word};
 
     /// Reduces the raw words to canonical residues for comparison with the
     /// independently generated reference vectors.
@@ -271,7 +264,7 @@ mod tests {
         // salt_a[20 LE] || salt_b[20 LE] || message_hash[32 LE].
         let coefficients = hash_to_point_shake_512(3, 1, 2).unwrap();
         assert_eq!(coefficients.len(), COEFFICIENT_COUNT);
-        let r = reduced(coefficients.span());
+        let r = reduced(coefficients);
         assert_eq!(
             r.span().slice(0, 8), [2750, 10132, 11472, 1877, 11061, 11208, 12103, 6446].span(),
         );
@@ -281,10 +274,10 @@ mod tests {
 
     #[test]
     fn test_hash_to_point_domain_separation() {
-        let base = reduced(hash_to_point_shake_512(3, 1, 2).unwrap().span());
-        let m = reduced(hash_to_point_shake_512(4, 1, 2).unwrap().span());
-        let a = reduced(hash_to_point_shake_512(3, 2, 1).unwrap().span());
-        let b = reduced(hash_to_point_shake_512(3, 1, 3).unwrap().span());
+        let base = reduced(hash_to_point_shake_512(3, 1, 2).unwrap());
+        let m = reduced(hash_to_point_shake_512(4, 1, 2).unwrap());
+        let a = reduced(hash_to_point_shake_512(3, 2, 1).unwrap());
+        let b = reduced(hash_to_point_shake_512(3, 1, 3).unwrap());
         assert_ne!(base.span(), m.span());
         assert_ne!(base.span(), a.span());
         assert_ne!(base.span(), b.span());
@@ -299,34 +292,41 @@ mod tests {
     }
 
     #[test]
-    fn test_push_word_accept_reject_and_complete_branches() {
+    fn test_push_word_accept_and_reject() {
         let mut coefficients: Array<MsgWord> = array![];
 
         // Accepted words are appended raw (12290 stays 12290, not 1).
-        push_word_checked(12290, ref coefficients);
+        push_word(12290, ref coefficients);
         assert_eq!(coefficients.len(), 1);
         let first: u32 = upcast(*coefficients.at(0));
         assert_eq!(first, 12290);
 
         // The smallest rejected word.
-        push_word_checked(61445, ref coefficients);
+        push_word(61445, ref coefficients);
         assert_eq!(coefficients.len(), 1);
 
         // The largest accepted word.
-        push_word_checked(61444, ref coefficients);
+        push_word(61444, ref coefficients);
         assert_eq!(coefficients.len(), 2);
+    }
 
-        while coefficients.len() != COEFFICIENT_COUNT {
-            coefficients.append(0);
+    #[test]
+    fn test_hash_to_point_last_block_boundaries() {
+        // hashlib.shake_256(bytes(40) + message.to_bytes(32, "little")).digest(1224)
+        // Read big-endian u16s and discard words >= 61445. The first eight blocks
+        // yield 511, 512 and 513 accepted words respectively.
+        for (message, last) in [(5, 55879), (8, 32156), (0, 27850)].span() {
+            let words = hash_to_point_shake_512(*message, 0, 0).unwrap();
+            assert_eq!(words.len(), COEFFICIENT_COUNT);
+            let actual: u32 = upcast(*words.at(COEFFICIENT_COUNT - 1));
+            assert_eq!(actual, *last);
         }
-        push_word_checked(1, ref coefficients);
-        assert_eq!(coefficients.len(), COEFFICIENT_COUNT);
     }
 
     /// Full raw-word differential vector generated with Python hashlib.shake_256: the
     /// stream needs more than eight squeezed blocks, contains the largest accepted word
     /// (61444), and rejects words (the smallest rejected is 61454; the exact bound 61445 is
-    /// pinned by `test_push_word_accept_reject_and_complete_branches`), fixing the unreduced
+    /// pinned by `test_push_word_accept_and_reject`), fixing the unreduced
     /// output exactly.
     #[test]
     fn test_hash_to_point_raw_multiblock_boundary_vector() {
@@ -377,9 +377,8 @@ mod tests {
             55744, 60822, 21668, 964, 23496, 56119, 12903, 30543, 1050, 45896, 38685, 26941, 11926,
             10441,
         ];
-        let words = hash_to_point_shake_512(message_hash, salt_a, salt_b).unwrap();
+        let mut words = hash_to_point_shake_512(message_hash, salt_a, salt_b).unwrap();
         assert_eq!(words.len(), COEFFICIENT_COUNT);
-        let mut words = words.span();
         let mut index: u32 = 0;
         let expected = expected.span();
         while let Some(word) = words.pop_front() {

@@ -66,6 +66,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Reduce Falcon-512 validation gas and preset bytecode by checking SHAKE output length once per block (#1797)
 - Bump scarb to v2.18.0 (#1677)
 - Improved macro argument matching through Scarb token spans (#1681)
 

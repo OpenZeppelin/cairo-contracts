@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 789
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -19,12 +19,11 @@ pub enum MyEnum {
 }
 pub fn __MY_ENUM_encoded_type() {
     println!(
-        "\"My Enum\"(\"Simple Felt\"(\"felt\"),\"Class Hash\"(\"ClassHash\"),\"Target Token\"(\"ContractAddress\"),\"Timestamp\"(\"timestamp\"),\"Selector\"(\"selector\"))",
+        "\"My Enum\"(\"Simple Felt\"(\"felt\"),\"Class Hash\"(\"ClassHash\"),\"Target Token\"(\"ContractAddress\"),\"Timestamp\"(\"timestamp\"),\"Selector\"(\"selector\"))"
     );
 }
 pub const MY_ENUM_TYPE_HASH: felt252 =
     0x3f30aaa6cda9f699d4131940b10602b78b986feb88f28a19f3b48567cb4b566;
-
 
 
 Diagnostics:

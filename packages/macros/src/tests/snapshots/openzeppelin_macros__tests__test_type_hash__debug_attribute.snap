@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 692
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -13,7 +13,6 @@ pub fn __MY_TYPE_encoded_type() {
 }
 pub const MY_TYPE_TYPE_HASH: felt252 =
     0xa2e507a4520268c0606297a54114f4a700a13964e7b5141dba25f148e5c21e;
-
 
 
 Diagnostics:

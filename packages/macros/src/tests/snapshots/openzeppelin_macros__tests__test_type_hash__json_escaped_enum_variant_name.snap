@@ -1,6 +1,6 @@
 ---
 source: src/tests/test_type_hash.rs
-assertion_line: 549
+assertion_line: 680
 expression: result
 ---
 TokenStream:
@@ -14,7 +14,6 @@ pub fn __MY_ENUM_encoded_type() {
 }
 pub const MY_ENUM_TYPE_HASH: felt252 =
     0x2ef1a57e9a7173f9bfa51b0ff1aacc069fdb14a65b86ac5d3bbf5e52ee1f227;
-
 
 
 Diagnostics:

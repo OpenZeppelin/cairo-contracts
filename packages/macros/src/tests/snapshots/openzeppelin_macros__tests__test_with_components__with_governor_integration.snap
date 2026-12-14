@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 2668
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -73,17 +73,17 @@ pub mod GovernorTimelockedMock {
     component!(path: GovernorComponent, storage: governor, event: GovernorEvent);
     component!(path: GovernorVotesComponent, storage: governor_votes, event: GovernorVotesEvent);
     component!(
-        path: GovernorSettingsComponent, storage: governor_settings, event: GovernorSettingsEvent,
+        path: GovernorSettingsComponent, storage: governor_settings, event: GovernorSettingsEvent
     );
     component!(
         path: GovernorCountingSimpleComponent,
         storage: governor_counting_simple,
-        event: GovernorCountingSimpleEvent,
+        event: GovernorCountingSimpleEvent
     );
     component!(
         path: GovernorTimelockExecutionComponent,
         storage: governor_timelock_execution,
-        event: GovernorTimelockExecutionEvent,
+        event: GovernorTimelockExecutionEvent
     );
     component!(path: SRC5Component, storage: src5, event: SRC5Event);
 

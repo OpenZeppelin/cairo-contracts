@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 567
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -21,7 +21,7 @@ pub mod Contract {
     component!(
         path: AccessControlDefaultAdminRulesComponent,
         storage: access_control_dar,
-        event: AccessControlDefaultAdminRulesEvent,
+        event: AccessControlDefaultAdminRulesEvent
     );
 
     impl AccessControlDefaultAdminRulesInternalImpl =

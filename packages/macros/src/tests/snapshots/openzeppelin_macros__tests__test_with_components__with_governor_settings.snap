@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 2462
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -22,7 +22,7 @@ pub mod MyContract {
     use openzeppelin_governance::governor::extensions::GovernorSettingsComponent;
 
     component!(
-        path: GovernorSettingsComponent, storage: governor_settings, event: GovernorSettingsEvent,
+        path: GovernorSettingsComponent, storage: governor_settings, event: GovernorSettingsEvent
     );
 
     impl GovernorSettingsInternalImpl = GovernorSettingsComponent::InternalImpl<ContractState>;

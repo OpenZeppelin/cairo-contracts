@@ -83,6 +83,7 @@ pub mod OidcRecoveryComponent {
     pub struct OidcRecoveryRetired {}
 
     pub mod Errors {
+        pub const INVALID_IDENTITY: felt252 = 'OidcRecovery: invalid identity';
         pub const RECOVERY_RETIRED: felt252 = 'OidcRecovery: retired';
         pub const INVALID_NEW_KEY: felt252 = 'OidcRecovery: invalid new key';
         pub const NO_PROOF_FACTS: felt252 = 'OidcRecovery: no proof facts';
@@ -384,7 +385,7 @@ pub mod OidcRecoveryComponent {
                     && self.OidcRecovery_generation.read() == 0,
                 Errors::ALREADY_INITIALIZED,
             );
-            assert(identity != 0, Errors::RECOVERY_RETIRED);
+            assert(identity != 0, Errors::INVALID_IDENTITY);
             Immutable::validate();
             self.OidcRecovery_identity.write(identity);
             let mut src5 = get_dep_component_mut!(ref self, SRC5);

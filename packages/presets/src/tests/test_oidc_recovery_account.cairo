@@ -123,15 +123,19 @@ fn assert_anchor_is_current_block(account: OidcRecoveryAccount) {
     assert_eq!(anchor_block, starknet::get_block_number());
 }
 
-fn queued_account() -> (OidcRecoveryAccount, RecoveryMessage) {
-    let account = installed_account();
-    mature_anchor(account, BLOCK, ANCHOR);
+fn queue(account: OidcRecoveryAccount) -> RecoveryMessage {
     let next = KEY_PAIR_2();
     let message = message_for(
         account.contract_address, VERIFIER, next.public_key, ANCHOR, EXPIRY, EPOCH,
     );
     message.recover(next, BLOCK, ANCHOR);
-    (account, message)
+    message
+}
+
+fn queued_account() -> (OidcRecoveryAccount, RecoveryMessage) {
+    let account = installed_account();
+    mature_anchor(account, BLOCK, ANCHOR);
+    (account, queue(account))
 }
 
 fn pending_key() -> felt252 {
@@ -184,6 +188,21 @@ fn assert_only_epoch_call(address: ContractAddress, selector: felt252) {
     assert!(epoch.nested_calls.is_empty());
 }
 
+#[derive(Drop, PartialEq, Debug)]
+struct RecoverySnapshot {
+    state: (felt252, u64, u64, u64),
+    pending: (felt252, u64, u64, u64),
+    public_key: felt252,
+}
+
+fn recovery_snapshot(account: OidcRecoveryAccount) -> RecoverySnapshot {
+    RecoverySnapshot {
+        state: account.recovery_state(),
+        pending: account.pending_recovery(),
+        public_key: account.get_public_key(),
+    }
+}
+
 fn assert_no_queue(account: OidcRecoveryAccount) {
     assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
     for field in [
@@ -196,7 +215,7 @@ fn assert_no_queue(account: OidcRecoveryAccount) {
 }
 
 #[test]
-fn test_constructor_first_install_and_interface_ids() {
+fn test_constructor() {
     let mut spy = spy_events();
     let account = deploy();
     let address = account.contract_address;
@@ -205,7 +224,11 @@ fn test_constructor_first_install_and_interface_ids() {
     assert_no_queue(account);
     assert_eq!(account.get_public_key(), 0);
     assert_eq!(account.getPublicKey(), 0);
+    assert_events(ref spy, address, array![].span());
+}
 
+#[test]
+fn test_recovery_interface_id() {
     // SNIP-5: the XOR of the selectors of the extended signatures of IOidcRecovery, with
     // `Span<felt252>` spelled as its struct `(@Array<felt252>)` and no return for unit.
     let mut id: u256 = 0;
@@ -219,10 +242,25 @@ fn test_constructor_first_install_and_interface_ids() {
         id = id ^ (*signature).into();
     }
     assert_eq!(IOIDC_RECOVERY_ID.into(), id);
+}
+
+#[test]
+fn test_supported_interfaces() {
+    let account = deploy();
+    let mut spy = spy_events();
     for id in [IOIDC_RECOVERY_ID, ISRC5_ID, ISRC6_ID, ISRC9_V2_ID].span() {
         assert!(account.supports_interface(*id));
     }
     assert!(!account.supports_interface(0x951));
+    assert_events(ref spy, account.contract_address, array![].span());
+}
+
+#[test]
+fn test_first_install_after_rejected_finalization_and_missing_proof() {
+    let account = deploy();
+    let address = account.contract_address;
+    let mut spy = spy_events();
+    // Check rollback of both failures before installing the first signer.
     assert_rejected(finalize_call(account, 0), 'OidcRecovery: nothing pending');
     let empty_signature: Span<felt252> = array![].span();
     assert_rejected(
@@ -246,32 +284,45 @@ fn test_constructor_first_install_and_interface_ids() {
 }
 
 #[test]
+#[should_panic(expected: 'OidcRecovery: invalid identity')]
 fn test_constructor_rejects_zero_identity() {
-    let panic_data = declare_class("OidcRecoveryAccountUpgradeable")
-        .deploy(@array![0])
-        .unwrap_err();
-    assert_eq!(*panic_data.at(0), 'OidcRecovery: retired');
+    declare_class("OidcRecoveryAccountUpgradeable").deploy(@array![0]).unwrap_syscall();
+}
+
+fn sign_transaction(key: StarkKeyPair) -> Array<felt252> {
+    let signature = key.serialized_sign(TX_HASH);
+    start_cheat_transaction_hash_global(TX_HASH);
+    start_cheat_signature_global(signature.span());
+    signature
+}
+
+fn assert_native_validation_rejected(account: OidcRecoveryAccount) {
+    let address = account.contract_address;
+    let calls: Span<Call> = array![].span();
+    assert_rejected(call(address, selector!("__validate__"), calls), 'Account: invalid signature');
+    assert_rejected(
+        call(address, selector!("__validate_declare__"), 88), 'Account: invalid signature',
+    );
+}
+
+fn assert_native_validation(account: OidcRecoveryAccount) {
+    assert_eq!(account.__validate__(array![]), starknet::VALIDATED);
+    assert_eq!(account.__validate_declare__(88), starknet::VALIDATED);
 }
 
 #[test]
 fn test_native_signatures_before_and_after_first_install() {
     let account = deploy();
-    let address = account.contract_address;
-    let key = KEY_PAIR();
-    let signature = key.serialized_sign(TX_HASH);
-    let calls: Span<Call> = array![].span();
-    let validate = call(address, selector!("__validate__"), calls);
-    let declare = call(address, selector!("__validate_declare__"), 88);
-    start_cheat_transaction_hash_global(TX_HASH);
-    start_cheat_signature_global(signature.span());
+    let signature = sign_transaction(KEY_PAIR());
     assert_eq!(account.is_valid_signature(TX_HASH, signature.clone()), 0);
     assert_eq!(account.isValidSignature(TX_HASH, signature.clone()), 0);
     assert_eq!(account.is_valid_signature(TX_HASH, array![]), 0);
     assert_eq!(account.isValidSignature(TX_HASH, array![]), 0);
-    assert_rejected(validate, 'Account: invalid signature');
-    assert_rejected(declare, 'Account: invalid signature');
+
+    // Check nonce rollback after all three ownerless validation failures.
+    assert_native_validation_rejected(account);
     let outside = envelope(1, array![upgrade_call(account, CLASS_HASH_ZERO)].span());
-    let submission = signed_outside(account, outside, key);
+    let submission = signed_outside(account, outside, KEY_PAIR());
     assert_rejected(submission, 'SRC9: invalid signature');
     assert!(account.is_valid_outside_execution_nonce(1));
 
@@ -279,8 +330,12 @@ fn test_native_signatures_before_and_after_first_install() {
     execute(call(VERIFIER, selector!("set_epoch_unavailable"), ()));
     assert_eq!(account.is_valid_signature(TX_HASH, signature.clone()), starknet::VALIDATED);
     assert_eq!(account.isValidSignature(TX_HASH, signature), starknet::VALIDATED);
-    assert_eq!(*execute(validate).at(0), starknet::VALIDATED);
-    assert_eq!(*execute(declare).at(0), starknet::VALIDATED);
+    assert_native_validation(account);
+    assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, BLOCK));
+
+    let address = account.contract_address;
+    let calls: Span<Call> = array![].span();
+    // Check rollback by retrying the signed execution on the same account.
     let invoke = call(address, selector!("__execute__"), calls);
     start_cheat_caller_address(address, ALICE);
     assert_rejected(invoke, 'Account: invalid caller');
@@ -293,14 +348,13 @@ fn test_native_signatures_before_and_after_first_install() {
 }
 
 #[test]
-fn test_queued_recovery_window_inclusive_end_and_persisted_view() {
+fn test_queue_recovery() {
     let account = installed_account();
     let address = account.contract_address;
     mature_anchor(account, BLOCK, ANCHOR);
     let mut spy = spy_events();
     let next = KEY_PAIR_2();
-    message_for(address, VERIFIER, next.public_key, ANCHOR, EXPIRY, EPOCH)
-        .recover(next, BLOCK, ANCHOR);
+    queue(account);
     assert_only_epoch_call(address, selector!("recover_owner"));
     let ready = NOW + DELAY;
     let end = ready + WINDOW;
@@ -308,9 +362,19 @@ fn test_queued_recovery_window_inclusive_end_and_persisted_view() {
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 2, BLOCK + 10));
     assert_eq!(account.get_public_key(), KEY_PAIR().public_key);
     assert_events(ref spy, address, array![queued(next.public_key, ready)].span());
+}
 
+#[test]
+fn test_early_finalize_preserves_queue_until_window_end() {
+    let (account, _) = queued_account();
+    let address = account.contract_address;
+    let mut spy = spy_events();
+    let next = KEY_PAIR_2();
+    let ready = NOW + DELAY;
+    let end = ready + WINDOW;
     let finalize = finalize_call(account, next.public_key);
     advance(BLOCK + 11, ready - 1);
+    // Check the persisted entry and event stream after an early attempt.
     assert_rejected(finalize, 'OidcRecovery: not ready');
     assert_eq!(account.pending_recovery(), (next.public_key, ready, end, EPOCH));
     assert_events(ref spy, address, array![].span());
@@ -343,22 +407,19 @@ fn test_queued_recovery_expires_one_second_after_window_end() {
     let (_, _, end, _) = pending;
     let mut spy = spy_events();
     advance(BLOCK + 11, end + 1);
+    // Check that expiry preserves the entry and owner without emitting events.
     assert_rejected(finalize_call(account, pending_key()), 'OidcRecovery: expired');
     assert_eq!(account.pending_recovery(), pending);
     assert_eq!(account.get_public_key(), KEY_PAIR().public_key);
     assert_events(ref spy, account.contract_address, array![].span());
 }
 
-#[test]
-fn test_finalize_at_ready_and_just_inside_both_window_edges() {
+fn queued_accounts(count: usize) -> Array<OidcRecoveryAccount> {
     prepare_environment();
     let class = declare_class("OidcRecoveryAccountUpgradeable");
-    let ready = NOW + DELAY;
-    let next = KEY_PAIR_2();
-    let offsets = [0, 1, WINDOW - 1].span();
     // One chain history for every account: installed in block `BLOCK`, queued ten blocks later.
     let mut accounts = array![];
-    for _ in 0..offsets.len() {
+    for _ in 0..count {
         let account = OidcRecoveryAccount {
             contract_address: openzeppelin_testing::deploy(class, array![IDENTITY]),
         };
@@ -368,9 +429,17 @@ fn test_finalize_at_ready_and_just_inside_both_window_edges() {
     }
     set_block(BLOCK + 10);
     for account in accounts.span() {
-        message_for(*account.contract_address, VERIFIER, next.public_key, ANCHOR, EXPIRY, EPOCH)
-            .recover(next, BLOCK, ANCHOR);
+        queue(*account);
     }
+    accounts
+}
+
+#[test]
+fn test_finalize_at_ready_and_just_inside_both_window_edges() {
+    let ready = NOW + DELAY;
+    let next = KEY_PAIR_2();
+    let offsets = [0, 1, WINDOW - 1].span();
+    let accounts = queued_accounts(offsets.len());
     // Each finalization happens in its own later block.
     for i in 0..offsets.len() {
         let account = *accounts.at(i);
@@ -382,28 +451,29 @@ fn test_finalize_at_ready_and_just_inside_both_window_edges() {
     };
 }
 
+fn replacement_for(account: OidcRecoveryAccount) -> RecoveryMessage {
+    mature_anchor_at(account, BLOCK + 10, ANCHOR + 1, NOW + 1);
+    message_for(account.contract_address, VERIFIER, pending_key(), ANCHOR + 1, EXPIRY, EPOCH)
+}
+
 #[test]
-fn test_replacement_same_key_restarts_delay_and_different_key_cannot_finalize_old() {
+fn test_replacement_restarts_delay_and_prevents_stale_finalization() {
     let (account, original) = queued_account();
     let address = account.contract_address;
     let second_key = KEY_PAIR_2();
-    let third_key = get_stark_keys_from(41);
     let mut spy = spy_events();
-    let old_pending = account.pending_recovery();
-    let original_ready = NOW + DELAY;
-
-    mature_anchor_at(account, BLOCK + 10, ANCHOR + 1, NOW + 1);
+    let before = recovery_snapshot(account);
+    let replacement = replacement_for(account);
+    // Check rollback of the replay and bad acceptance before retrying the replacement.
     assert_rejected(
         original.as_call(original.acceptance(second_key)), 'OidcRecovery: fact mismatch',
     );
-    let replacement = message_for(
-        address, VERIFIER, second_key.public_key, ANCHOR + 1, EXPIRY, EPOCH,
-    );
     replacement.set_proof(BLOCK + 10, ANCHOR + 1);
     assert_rejected(replacement.as_call(array![].span()), 'OidcRecovery: bad acceptance');
-    assert_eq!(account.pending_recovery(), old_pending);
+    assert_eq!(recovery_snapshot(account), before);
     assert_events(ref spy, address, array![].span());
 
+    let original_ready = NOW + DELAY;
     replacement.recover(second_key, BLOCK + 10, ANCHOR + 1);
     assert_eq!(
         account.pending_recovery(),
@@ -415,6 +485,9 @@ fn test_replacement_same_key_restarts_delay_and_different_key_cannot_finalize_ol
         address,
         array![canceled(), queued(second_key.public_key, original_ready + 1)].span(),
     );
+
+    let third_key = get_stark_keys_from(41);
+    // Check rollback at the old ready time in the replacement event stream.
     advance(BLOCK + 21, original_ready);
     assert_rejected(finalize_call(account, second_key.public_key), 'OidcRecovery: not ready');
 
@@ -423,6 +496,7 @@ fn test_replacement_same_key_restarts_delay_and_different_key_cannot_finalize_ol
     message_for(address, VERIFIER, third_key.public_key, ANCHOR + 2, valid_until, EPOCH)
         .recover(third_key, BLOCK + 20, ANCHOR + 2);
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 4, BLOCK + 30));
+    // Check that the stale key leaves the replacement events and finalization intact.
     assert_rejected(finalize_call(account, second_key.public_key), 'OidcRecovery: nothing pending');
     let third_ready = original_ready + 1 + DELAY;
     assert_events(
@@ -441,6 +515,7 @@ fn test_finalize_revocation_precedes_stale_generation() {
     let pending = account.pending_recovery();
     store(address, selector!("OidcRecovery_generation"), array![2].span());
     set_epoch(EPOCH + 1);
+    // Check error precedence on the same entry and verify it survives both failures.
     assert_rejected(finalize_call(account, 0), 'OidcRecovery: nothing pending');
     assert_rejected(finalize_call(account, pending_key()), 'OidcRecovery: revoked');
     assert_eq!(account.pending_recovery(), pending);
@@ -459,6 +534,7 @@ fn test_finalize_fault_order_epoch_generation_time_and_overflow() {
     let mut spy = spy_events();
 
     store(address, selector!("OidcRecovery_generation"), array![2].span());
+    // Follow the check order on one queue and inspect the reverted rotation events.
     assert_rejected(finalize, 'OidcRecovery: stale pending');
 
     let max_generation: felt252 = 0xffffffffffffffff;
@@ -536,6 +612,7 @@ fn test_recovery_checks_live_epoch_before_proof_consumption() {
     let old = message_for(address, VERIFIER, key.public_key, ANCHOR, EXPIRY, EPOCH);
     old.set_proof(BLOCK, ANCHOR);
     set_epoch(EPOCH + 1);
+    // Check rollback before retrying with a proof for the new epoch.
     assert_rejected(old.as_call(old.acceptance(key)), 'OidcRecovery: fact mismatch');
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, BLOCK));
     assert_no_queue(account);
@@ -556,51 +633,59 @@ fn test_recovery_checks_live_epoch_before_proof_consumption() {
 }
 
 #[test]
-fn test_owner_cancels_while_pending_and_while_empty_and_retires_with_pending() {
+fn test_cancel_requeue_and_retire_before_manual_rotation() {
     let (account, _) = queued_account();
     let address = account.contract_address;
     let cancel = call(address, selector!("cancel_recovery"), ());
     let retire = call(address, selector!("retire_recovery"), ());
     let mut spy = spy_events();
+    let before = recovery_snapshot(account);
+    // Check rollback before the owner cancels the surviving entry and then the empty queue.
     assert_rejected(cancel, 'Account: unauthorized');
     assert_rejected(retire, 'Account: unauthorized');
     assert_rejected(upgrade_call(account, CLASS_HASH_ZERO), 'Account: unauthorized');
+    assert_eq!(recovery_snapshot(account), before);
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 2, BLOCK + 10));
+    assert_events(ref spy, address, array![].span());
 
-    let nonce = 31;
-    owner_calls(account, nonce, array![cancel, cancel].span());
+    owner_calls(account, 31, array![cancel, cancel].span());
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 4, BLOCK + 10));
     assert_no_queue(account);
     assert_events(ref spy, address, array![canceled()].span());
-    assert_rejected(finalize_call(account, pending_key()), 'OidcRecovery: nothing pending');
 
+    // Check rollback of the failed finalization and replay around the single queue event.
+    assert_rejected(finalize_call(account, pending_key()), 'OidcRecovery: nothing pending');
     mature_anchor(account, BLOCK + 10, ANCHOR + 1);
     let next = KEY_PAIR_2();
     let proof = message_for(address, VERIFIER, next.public_key, ANCHOR + 1, EXPIRY, EPOCH);
     start_cheat_caller_address(address, ALICE);
     proof.recover(next, BLOCK + 10, ANCHOR + 1);
+    stop_cheat_caller_address(address);
+    let before = recovery_snapshot(account);
     start_cheat_caller_address(address, BOB);
     assert_rejected(proof.as_call(proof.acceptance(next)), 'OidcRecovery: anchor missing');
     stop_cheat_caller_address(address);
-    assert_events(ref spy, address, array![queued(next.public_key, NOW + DELAY)].span());
-    owner_calls(account, nonce + 1, array![retire].span());
+    assert_eq!(recovery_snapshot(account), before);
+    assert_events(ref spy, address, array![queued(pending_key(), NOW + DELAY)].span());
+
+    owner_calls(account, 32, array![retire].span());
     assert_eq!(account.recovery_state(), (0, 1, 6, BLOCK + 20));
     assert_no_queue(account);
     assert_events(
         ref spy, address, array![canceled(), event(selector!("OidcRecoveryRetired"))].span(),
     );
+
     mature_anchor(account, BLOCK + 20, ANCHOR + 2);
+    // Check event and nonce rollback by reusing nonce 33 for the rotation.
     assert_rejected(proof.as_call(proof.acceptance(next)), 'OidcRecovery: retired');
     assert_rejected(finalize_call(account, next.public_key), 'OidcRecovery: nothing pending');
-    assert_rejected(
-        signed_outside(account, envelope(nonce + 2, array![retire].span()), KEY_PAIR()),
-        'OidcRecovery: retired',
-    );
+    let repeat = envelope(33, array![retire].span());
+    assert_rejected(signed_outside(account, repeat, KEY_PAIR()), 'OidcRecovery: retired');
 
     let signature = get_accept_ownership_signature(address, KEY_PAIR().public_key, next);
     owner_calls(
         account,
-        nonce + 2,
+        33,
         array![call(address, selector!("set_public_key"), (next.public_key, signature))].span(),
     );
     assert_eq!(account.get_public_key(), next.public_key);
@@ -615,27 +700,11 @@ fn test_owner_cancels_while_pending_and_while_empty_and_retires_with_pending() {
 
 #[test]
 fn test_both_manual_setters_with_queue_and_exact_events() {
-    prepare_environment();
-    let class = declare_class("OidcRecoveryAccountUpgradeable");
     let owner = KEY_PAIR();
     let next = KEY_PAIR_2();
     let old_key = owner.public_key;
     let selectors = [selector!("set_public_key"), selector!("setPublicKey")].span();
-    // One chain history for both accounts: installed in block `BLOCK`, queued ten blocks later.
-    let mut accounts = array![];
-    for _ in 0..selectors.len() {
-        let account = OidcRecoveryAccount {
-            contract_address: openzeppelin_testing::deploy(class, array![IDENTITY]),
-        };
-        install(account);
-        start_cheat_block_hash(account.contract_address, BLOCK, ANCHOR);
-        accounts.append(account);
-    }
-    set_block(BLOCK + 10);
-    for account in accounts.span() {
-        message_for(*account.contract_address, VERIFIER, next.public_key, ANCHOR, EXPIRY, EPOCH)
-            .recover(next, BLOCK, ANCHOR);
-    }
+    let accounts = queued_accounts(selectors.len());
     for i in 0..selectors.len() {
         let account = *accounts.at(i);
         let address = account.contract_address;
@@ -644,6 +713,7 @@ fn test_both_manual_setters_with_queue_and_exact_events() {
         let mut spy = spy_events();
         let same_signature = get_accept_ownership_signature(address, old_key, owner);
         let same = call(address, *selector, (old_key, same_signature));
+        // Check that the rejected rotation leaves the queue and events intact before retrying.
         assert_rejected(
             signed_outside(account, envelope(1, array![same].span()), KEY_PAIR()),
             'OidcRecovery: invalid new key',
@@ -664,28 +734,48 @@ fn test_both_manual_setters_with_queue_and_exact_events() {
     };
 }
 
-#[test]
-fn test_upgrade_round_trip_invalidates_proof_and_preserves_storage_and_src9() {
+fn queued_for_upgrade() -> (OidcRecoveryAccount, ClassHash, ClassHash) {
     let (account, _) = queued_account();
-    let address = account.contract_address;
-    let v1 = get_class_hash(address);
+    let v1 = get_class_hash(account.contract_address);
     let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
-    let key = KEY_PAIR_2();
-    let owner = KEY_PAIR().public_key;
+    (account, v1, v2)
+}
+
+fn proof_before_upgrade(account: OidcRecoveryAccount) -> RecoveryMessage {
     mature_anchor(account, BLOCK + 10, ANCHOR + 1);
-    let old = message_for(address, VERIFIER, key.public_key, ANCHOR + 1, EXPIRY, EPOCH);
+    let old = message_for(
+        account.contract_address, VERIFIER, KEY_PAIR_2().public_key, ANCHOR + 1, EXPIRY, EPOCH,
+    );
     old.set_proof(BLOCK + 10, ANCHOR + 1);
     owner_calls(account, 33, array![].span());
+    old
+}
 
-    let mut spy = spy_events();
-    let revision = call(address, selector!("revision"), ());
+fn upgrade_with_revision(account: OidcRecoveryAccount, v2: ClassHash) -> Span<felt252> {
+    let revision = call(account.contract_address, selector!("revision"), ());
     let upgrade = signed_outside(
         account, envelope(34, array![upgrade_call(account, v2), revision].span()), KEY_PAIR(),
     );
     let mut return_data = execute(upgrade);
     let result: Array<Span<felt252>> = Serde::deserialize(ref return_data).unwrap();
-    // The following entry point exists only on V2. It sees invalidation from the V1 frame.
-    assert_eq!(*result.at(1), array![2, 3, 0].span());
+    *result.at(1)
+}
+
+fn downgrade(account: OidcRecoveryAccount, v1: ClassHash) {
+    set_block(BLOCK + 21);
+    owner_calls(account, 35, array![upgrade_call(account, v1)].span());
+}
+
+#[test]
+fn test_upgrade_round_trip_preserves_storage_and_invalidates_old_proof() {
+    let (account, v1, v2) = queued_for_upgrade();
+    let address = account.contract_address;
+    let owner = KEY_PAIR().public_key;
+    let old = proof_before_upgrade(account);
+    let mut spy = spy_events();
+    let revision = upgrade_with_revision(account, v2);
+    // Only V2 exposes revision. It sees the invalidation from the V1 frame.
+    assert_eq!(revision, array![2, 3, 0].span());
     assert_eq!(get_class_hash(address), v2);
     for id in [IOIDC_RECOVERY_ID, ISRC5_ID, ISRC6_ID, ISRC9_V2_ID].span() {
         assert!(account.supports_interface(*id));
@@ -703,17 +793,14 @@ fn test_upgrade_round_trip_invalidates_proof_and_preserves_storage_and_src9() {
     let camel = IPublicKeyCamelDispatcher { contract_address: address };
     assert_eq!(snake.get_public_key(), owner);
     assert_eq!(camel.getPublicKey(), owner);
-    assert_rejected(
-        call(address, selector!("set_public_key"), (key.public_key, old.acceptance(key))),
-        'Account: unauthorized',
-    );
-    assert_rejected(
-        call(address, selector!("setPublicKey"), (key.public_key, old.acceptance(key))),
-        'Account: unauthorized',
-    );
-
-    set_block(BLOCK + 21);
-    owner_calls(account, 35, array![upgrade_call(account, v1)].span());
+    // Check rollback of both unauthorized setters in the downgrade event stream.
+    let key = KEY_PAIR_2();
+    for setter in [selector!("set_public_key"), selector!("setPublicKey")].span() {
+        assert_rejected(
+            call(address, *setter, (key.public_key, old.acceptance(key))), 'Account: unauthorized',
+        );
+    }
+    downgrade(account, v1);
     assert_eq!(get_class_hash(address), v1);
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 4, BLOCK + 21));
     assert_eq!(snake.get_public_key(), owner);
@@ -721,6 +808,8 @@ fn test_upgrade_round_trip_invalidates_proof_and_preserves_storage_and_src9() {
     assert!(!account.is_valid_outside_execution_nonce(33));
     assert_no_queue(account);
     assert_events(ref spy, address, array![event(selector!("Upgraded")).data(v1)].span());
+
+    // Check rollback by settling a fresh proof and retrying finalization on this account.
     mature_anchor(account, BLOCK + 21, ANCHOR + 2);
     assert_rejected(old.as_call(old.acceptance(key)), 'OidcRecovery: fact mismatch');
     let fresh = message_for(address, VERIFIER, key.public_key, ANCHOR + 2, EXPIRY, EPOCH);
@@ -734,31 +823,42 @@ fn test_upgrade_round_trip_invalidates_proof_and_preserves_storage_and_src9() {
     assert_eq!(account.recovery_state(), (IDENTITY, 2, 5, BLOCK + 33));
 }
 
-#[test]
-fn test_upgrade_failure_and_enclosing_revert_restore_class_queue_and_nonces() {
-    let (account, _) = queued_account();
+fn assert_upgrade_rollback(
+    account: OidcRecoveryAccount,
+    calls: Span<Call>,
+    reason: felt252,
+    events: Span<snforge_std::Event>,
+) {
     let address = account.contract_address;
     let original_class = get_class_hash(address);
     let original_state = account.recovery_state();
     let pending = account.pending_recovery();
     let mut spy = spy_events();
-    let invalid = envelope(50, array![upgrade_call(account, CLASS_HASH_ZERO)].span());
-    assert_rejected(signed_outside(account, invalid, KEY_PAIR()), 'Class hash cannot be zero');
-    let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
-    let upgrade_then_fail = envelope(
-        50, array![upgrade_call(account, v2), finalize_call(account, pending_key())].span(),
-    );
-    assert_rejected(
-        signed_outside(account, upgrade_then_fail, KEY_PAIR()), 'OidcRecovery: nothing pending',
-    );
+    // Inspect the reverted class, queue, nonce and attempted events together.
+    assert_rejected(signed_outside(account, envelope(50, calls), KEY_PAIR()), reason);
     assert_eq!(get_class_hash(address), original_class);
     assert_eq!(account.recovery_state(), original_state);
     assert_eq!(account.pending_recovery(), pending);
     assert!(account.is_valid_outside_execution_nonce(50));
-    assert_events(
-        ref spy,
-        address,
-        array![canceled(), canceled(), event(selector!("Upgraded")).data(v2)].span(),
+    assert_events(ref spy, address, events);
+}
+
+#[test]
+fn test_upgrade_rollback_releases_nonce_for_enclosing_revert() {
+    let (account, _) = queued_account();
+    // Check rollback by reusing nonce 50 for the upgrade that reverts in the next call.
+    assert_upgrade_rollback(
+        account,
+        array![upgrade_call(account, CLASS_HASH_ZERO)].span(),
+        'Class hash cannot be zero',
+        array![canceled()].span(),
+    );
+    let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
+    assert_upgrade_rollback(
+        account,
+        array![upgrade_call(account, v2), finalize_call(account, pending_key())].span(),
+        'OidcRecovery: nothing pending',
+        array![canceled(), event(selector!("Upgraded")).data(v2)].span(),
     );
 }
 
@@ -830,6 +930,7 @@ fn test_epoch_is_the_only_external_call_and_failure_precedes_local_checks() {
     let empty_signature: Span<felt252> = array![].span();
     let invalid_recovery = call(address, selector!("recover_owner"), (0, 0, empty_signature));
     for submission in [invalid_recovery, finalize_call(account, 0)].span() {
+        // Inspect the failed call trace before reading the unchanged state.
         assert_rejected(*submission, 'Mock: epoch unavailable');
         assert_only_epoch_call(address, *submission.selector);
     }
@@ -867,6 +968,7 @@ fn test_udc_address_and_atomic_deploy_and_recover_with_payer() {
     let mut spy = spy_events();
     let bad_batch = array![deploy_account, message.as_call(array![].span())];
     start_cheat_caller_address(payer, ZERO);
+    // Check deployment rollback and attempted events before retrying the same address.
     assert_rejected(
         call(payer, selector!("__execute__"), bad_batch), 'OidcRecovery: bad acceptance',
     );
@@ -890,26 +992,12 @@ fn test_udc_address_and_atomic_deploy_and_recover_with_payer() {
     );
 }
 
-#[test]
-fn test_src9_callers_time_boundaries_replay_and_retry() {
-    let account = installed_account();
+fn assert_invalid_outside_signatures(account: OidcRecoveryAccount, request: OutsideExecution) {
     let address = account.contract_address;
-    let request = OutsideExecution {
-        caller: ALICE, execute_after: 123, execute_before: 125, ..envelope(1, array![].span()),
-    };
-    let submission = signed_outside(account, request, KEY_PAIR());
     // The same request signed for another chain.
     start_cheat_chain_id_global('SN_MAIN');
     let other_chain = signed_outside(account, request, KEY_PAIR());
     start_cheat_chain_id_global(CHAIN_ID);
-    // Each probe time is its own later block.
-    start_cheat_caller_address(address, ALICE);
-    advance(BLOCK + 1, 123);
-    assert_rejected(submission, 'SRC9: now <= execute_after');
-    advance(BLOCK + 2, 124);
-    start_cheat_caller_address(address, BOB);
-    assert_rejected(submission, 'SRC9: invalid caller');
-    start_cheat_caller_address(address, ALICE);
     let wrong = signed_outside(account, request, KEY_PAIR_2());
     assert_rejected(wrong, 'SRC9: invalid signature');
     assert_rejected(other_chain, 'SRC9: invalid signature');
@@ -928,6 +1016,27 @@ fn test_src9_callers_time_boundaries_replay_and_retry() {
         address, selector!("execute_from_outside_v2"), (request, other_calls_sig.span()),
     );
     assert_rejected(wrong_calls, 'SRC9: invalid signature');
+}
+
+#[test]
+fn test_src9_callers_time_boundaries_replay_and_retry() {
+    let account = installed_account();
+    let address = account.contract_address;
+    let request = OutsideExecution {
+        caller: ALICE, execute_after: 123, execute_before: 125, ..envelope(1, array![].span()),
+    };
+    let submission = signed_outside(account, request, KEY_PAIR());
+    // Check rollback of every rejected request by retrying nonce 1 in the valid block.
+    start_cheat_caller_address(address, ALICE);
+    advance(BLOCK + 1, 123);
+    assert_rejected(submission, 'SRC9: now <= execute_after');
+    assert!(account.is_valid_outside_execution_nonce(1));
+    advance(BLOCK + 2, 124);
+    start_cheat_caller_address(address, BOB);
+    assert_rejected(submission, 'SRC9: invalid caller');
+    assert!(account.is_valid_outside_execution_nonce(1));
+    start_cheat_caller_address(address, ALICE);
+    assert_invalid_outside_signatures(account, request);
     assert!(account.is_valid_outside_execution_nonce(1));
     execute(submission);
     assert!(!account.is_valid_outside_execution_nonce(1));
@@ -941,21 +1050,24 @@ fn test_src9_callers_time_boundaries_replay_and_retry() {
 }
 
 #[test]
-fn test_src9_nested_nonces_and_live_key_rollback_then_retry() {
+fn test_src9_nonce_rollback_and_retry_across_signer_changes() {
     let account = installed_account();
     let address = account.contract_address;
     let owner = KEY_PAIR();
     let next = KEY_PAIR_2();
     let inner = envelope(70, array![].span());
     let inner_old = signed_outside(account, inner, owner);
+    // Check rollback of the outer nonce by reusing it in the nested rotation.
     let repeat = signed_outside(account, envelope(70, array![inner_old].span()), owner);
     assert_rejected(repeat, 'SRC9: duplicated nonce');
     assert!(account.is_valid_outside_execution_nonce(70));
+
     let acceptance = get_accept_ownership_signature(address, owner.public_key, next);
     let rotate = call(address, selector!("set_public_key"), (next.public_key, acceptance));
     let outer = envelope(71, array![rotate, inner_old].span());
     let stale = signed_outside(account, outer, owner);
     let mut spy = spy_events();
+    // Check both nonces, the old signer and attempted events before the retry.
     assert_rejected(stale, 'SRC9: invalid signature');
     assert_eq!(account.get_public_key(), owner.public_key);
     assert!(account.is_valid_outside_execution_nonce(70));
@@ -968,8 +1080,7 @@ fn test_src9_nested_nonces_and_live_key_rollback_then_retry() {
     );
 
     let inner_new = signed_outside(account, inner, next);
-    let retry = envelope(71, array![rotate, inner_new].span());
-    execute(signed_outside(account, retry, owner));
+    owner_calls(account, 71, array![rotate, inner_new].span());
     assert!(!account.is_valid_outside_execution_nonce(70));
     assert!(!account.is_valid_outside_execution_nonce(71));
     assert_eq!(account.get_public_key(), next.public_key);
@@ -979,6 +1090,7 @@ fn test_src9_nested_nonces_and_live_key_rollback_then_retry() {
         array![owner_removed(owner.public_key), owner_added(next.public_key)].span(),
     );
 
+    // Check nonce rollback by using the old signature after the signer returns.
     let unused = signed_outside(account, envelope(73, array![].span()), owner);
     assert_rejected(unused, 'SRC9: invalid signature');
     assert!(account.is_valid_outside_execution_nonce(73));
@@ -990,25 +1102,34 @@ fn test_src9_nested_nonces_and_live_key_rollback_then_retry() {
     assert_rejected(inner_old, 'SRC9: duplicated nonce');
 }
 
-#[test]
-fn test_delegation_fails_owner_management_and_expires_on_finalization() {
+fn delegated_account() -> (OidcRecoveryAccount, ClassHash, ClassHash) {
     let account = installed_account();
     let address = account.contract_address;
     let current_class = get_class_hash(address);
     let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
     let grant = call(address, selector!("grant_delegate"), ALICE);
     owner_calls(account, 81, array![upgrade_call(account, v2), grant].span());
-    let next = KEY_PAIR_2();
     mature_anchor(account, BLOCK, ANCHOR);
-    message_for(address, VERIFIER, next.public_key, ANCHOR, EXPIRY, EPOCH)
-        .recover(next, BLOCK, ANCHOR);
+    queue(account);
+    (account, current_class, v2)
+}
+
+fn delegated_write(account: OidcRecoveryAccount) -> Call {
+    call(account.contract_address, selector!("write_delegated_value"), 17)
+}
+
+#[test]
+fn test_rejected_management_preserves_delegation_until_finalization() {
+    let (account, current_class, v2) = delegated_account();
+    let address = account.contract_address;
+    let next = KEY_PAIR_2();
     let pending = account.pending_recovery();
     let state = account.recovery_state();
-
-    let allowed = call(address, selector!("write_delegated_value"), 17);
+    // Check rollback of both callers' rejected operations against the same snapshot.
     start_cheat_caller_address(address, BOB);
+    let allowed = delegated_write(account);
     assert_rejected(allowed, 'Mock: wrong delegate');
-    assert_rejected(grant, 'Account: unauthorized');
+    assert_rejected(call(address, selector!("grant_delegate"), ALICE), 'Account: unauthorized');
     start_cheat_caller_address(address, ALICE);
     execute(allowed);
     let acceptance = get_accept_ownership_signature(address, KEY_PAIR().public_key, next);
@@ -1025,15 +1146,16 @@ fn test_delegation_fails_owner_management_and_expires_on_finalization() {
     assert_eq!(account.pending_recovery(), pending);
     assert_eq!(get_class_hash(address), v2);
     assert_eq!(account.get_public_key(), KEY_PAIR().public_key);
+
     advance(BLOCK + 11, NOW + DELAY);
-    execute(finalize_call(account, next.public_key));
+    execute(finalize_call(account, pending_key()));
     assert_anchor_is_current_block(account);
     assert_rejected(allowed, 'Mock: stale delegation');
     stop_cheat_caller_address(address);
 }
 
 #[test]
-fn test_preset_proof_age_limit_with_old_anchor_and_off_curve_key() {
+fn test_proof_at_age_limit_after_stale_proof_and_off_curve_key() {
     let account = installed_account();
     let address = account.contract_address;
     let now_block = BLOCK + 1500;
@@ -1044,25 +1166,36 @@ fn test_preset_proof_age_limit_with_old_anchor_and_off_curve_key() {
     let key = KEY_PAIR_2();
     let message = message_for(address, VERIFIER, key.public_key, ANCHOR, EXPIRY, EPOCH);
     message.set_proof(now_block - 1001, block_hash(now_block - 1001));
+    // Check rollback of the queue and recovery counters after an over-age proof.
     assert_rejected(message.as_call(message.acceptance(key)), 'OidcRecovery: proof too old');
+    assert_no_queue(account);
+    assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, BLOCK));
 
     let off_curve = RecoveryMessage { new_key: 5, ..message };
     off_curve.set_proof(now_block - 1000, block_hash(now_block - 1000));
+    // Verify that the failed acceptance leaves the queue and counters untouched.
     assert_rejected(off_curve.as_call(off_curve.acceptance(key)), 'OidcRecovery: bad acceptance');
     assert_no_queue(account);
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, BLOCK));
+
     message.recover(key, now_block - 1000, block_hash(now_block - 1000));
     assert_eq!(
         account.pending_recovery(), (key.public_key, NOW + DELAY, NOW + DELAY + WINDOW, EPOCH)
     );
 }
 
+fn upgraded_account(nonce: felt252) -> (OidcRecoveryAccount, ClassHash, ClassHash) {
+    let account = installed_account();
+    let v1 = get_class_hash(account.contract_address);
+    let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
+    owner_calls(account, nonce, array![upgrade_call(account, v2)].span());
+    (account, v1, v2)
+}
+
 #[test]
 fn test_upgraded_class_rotates_through_both_key_selectors() {
-    let account = installed_account();
+    let (account, _, v2) = upgraded_account(90);
     let address = account.contract_address;
-    let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
-    owner_calls(account, 90, array![upgrade_call(account, v2)].span());
     let owner = KEY_PAIR();
     let replacement = KEY_PAIR_2();
     let snake = IPublicKeyDispatcher { contract_address: address };
@@ -1099,11 +1232,10 @@ fn test_upgraded_class_rotates_through_both_key_selectors() {
 fn test_replacement_for_same_key_finalizes_at_new_ready_time() {
     let (account, _) = queued_account();
     let next = KEY_PAIR_2();
-    mature_anchor_at(account, BLOCK + 10, ANCHOR + 1, NOW + 1);
-    message_for(account.contract_address, VERIFIER, next.public_key, ANCHOR + 1, EXPIRY, EPOCH)
-        .recover(next, BLOCK + 10, ANCHOR + 1);
+    replacement_for(account).recover(next, BLOCK + 10, ANCHOR + 1);
     assert_eq!(account.recovery_state(), (IDENTITY, 1, 3, BLOCK + 20));
     advance(BLOCK + 21, NOW + DELAY);
+    // Retry at the new ready time to check that the failed attempt preserved the entry.
     assert_rejected(finalize_call(account, next.public_key), 'OidcRecovery: not ready');
     advance(BLOCK + 22, NOW + DELAY + 1);
     account.finalize_recovery(next.public_key);
@@ -1115,36 +1247,27 @@ fn test_replacement_for_same_key_finalizes_at_new_ready_time() {
 #[test]
 fn test_finalization_changes_signer_for_invoke_declare_and_src9() {
     let (account, _) = queued_account();
-    let address = account.contract_address;
     let owner = KEY_PAIR();
     let next = KEY_PAIR_2();
     let outside = envelope(95, array![].span());
     let old_outside = signed_outside(account, outside, owner);
     let new_outside = signed_outside(account, outside, next);
     advance(BLOCK + 11, NOW + DELAY);
-    let calls: Span<Call> = array![].span();
-    let validate = call(address, selector!("__validate__"), calls);
-    let declare = call(address, selector!("__validate_declare__"), 88);
-    start_cheat_transaction_hash_global(TX_HASH);
-    let old_signature = owner.serialized_sign(TX_HASH);
-    start_cheat_signature_global(old_signature.span());
-    assert_eq!(*execute(validate).at(0), starknet::VALIDATED);
-    assert_eq!(*execute(declare).at(0), starknet::VALIDATED);
+    let old_signature = sign_transaction(owner);
+    assert_native_validation(account);
+    // Check rollback by retrying nonce 95 across finalization with the new signer.
     assert_rejected(new_outside, 'SRC9: invalid signature');
 
     account.finalize_recovery(next.public_key);
     assert_anchor_is_current_block(account);
-    assert_rejected(validate, 'Account: invalid signature');
-    assert_rejected(declare, 'Account: invalid signature');
+    assert_native_validation_rejected(account);
     assert_rejected(old_outside, 'SRC9: invalid signature');
     assert_eq!(account.is_valid_signature(TX_HASH, old_signature.clone()), 0);
     assert_eq!(account.isValidSignature(TX_HASH, old_signature), 0);
-    let new_signature = next.serialized_sign(TX_HASH);
-    start_cheat_signature_global(new_signature.span());
+    let new_signature = sign_transaction(next);
     assert_eq!(account.is_valid_signature(TX_HASH, new_signature.clone()), starknet::VALIDATED);
     assert_eq!(account.isValidSignature(TX_HASH, new_signature), starknet::VALIDATED);
-    assert_eq!(*execute(validate).at(0), starknet::VALIDATED);
-    assert_eq!(*execute(declare).at(0), starknet::VALIDATED);
+    assert_native_validation(account);
     execute(new_outside);
     assert!(!account.is_valid_outside_execution_nonce(95));
 }
@@ -1158,6 +1281,7 @@ fn test_constructor_only_surface_and_no_delegation_on_preset() {
         selector!("write_delegated_value"), selector!("revision"),
     ]
         .span() {
+        // Check that none of the absent selectors changes recovery state.
         assert_rejected(call(address, *selector, IDENTITY), 'ENTRYPOINT_NOT_FOUND');
     }
     assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
@@ -1233,6 +1357,7 @@ fn test_mixed_owner_and_recovery_transitions(mut actions: u32) {
             pending = (0, 0, 0, 0);
         } else {
             if pending_key == 0 {
+                // Check the unchanged account against the model below.
                 assert_rejected(
                     finalize_call(account, next.public_key), 'OidcRecovery: nothing pending',
                 );
@@ -1250,28 +1375,11 @@ fn test_mixed_owner_and_recovery_transitions(mut actions: u32) {
     };
 }
 
-#[test]
-fn test_fact_vectors_and_configured_verifier_settlement() {
-    // Facts settled here are derived from the configured verifier, so the test holds for any
-    // verifier pin. Signed tokens through the real verifier are covered end to end, including
-    // delayed recovery, by the integration tests of `openzeppelin_oidc`.
+fn fact_vectors(first: StarkKeyPair, next: StarkKeyPair) -> (RecoveryMessage, RecoveryMessage) {
     let identity = 0x699879a25647e9a1de81dc783daff97333d9dd8e0503c686674a62abd025ba2;
     let address: ContractAddress = 123;
     let epoch = 37;
     let valid_until = 3600;
-    // The registry epoch is 37 from before the first proof's base block, `BLOCK - 10`.
-    deploy_verifier(VERIFIER);
-    set_epoch(epoch);
-    set_block(BLOCK);
-    set_time(NOW);
-    start_cheat_transaction_version_global(3);
-    start_cheat_chain_id_global(83);
-    openzeppelin_testing::declare_and_deploy_at(
-        "OidcRecoveryAccountUpgradeable", address, array![identity],
-    );
-    let account = OidcRecoveryAccount { contract_address: address };
-    let first = get_stark_keys_from(0x1234);
-    let next = get_stark_keys_from(0x5678);
     let initial = RecoveryMessage {
         verifier: VERIFIER,
         chain_id: 83,
@@ -1285,11 +1393,6 @@ fn test_fact_vectors_and_configured_verifier_settlement() {
         valid_until,
         epoch,
     };
-    snforge_std::start_cheat_proof_facts(
-        address, proof_facts(BLOCK - 10, block_hash(BLOCK - 10), array![initial.fact()].span()),
-    );
-    account.recover_owner(first.public_key, valid_until, initial.acceptance(first));
-    mature_anchor(account, BLOCK, 29);
     let request = RecoveryMessage {
         generation: 1,
         nonce: 1,
@@ -1298,6 +1401,12 @@ fn test_fact_vectors_and_configured_verifier_settlement() {
         anchor: 29,
         ..initial,
     };
+    (initial, request)
+}
+
+#[test]
+fn test_fact_vectors() {
+    let (initial, request) = fact_vectors(get_stark_keys_from(0x1234), get_stark_keys_from(0x5678));
     // Independently computed facts for a fixed sender check the message hash layout without
     // depending on the verifier pin.
     let fixed_sender: ContractAddress = 'OZ_OIDC_VERIFIER_PLACEHOLDER';
@@ -1309,11 +1418,42 @@ fn test_fact_vectors_and_configured_verifier_settlement() {
         RecoveryMessage { verifier: fixed_sender, ..request }.fact(),
         0x16f8dc09475d0d4ff3958d2159b6fb944176ce911d11b4339b19f587a2ad5e8,
     );
+}
+
+#[test]
+fn test_configured_verifier_settlement() {
+    // Facts settled here are derived from the configured verifier, so the test holds for any
+    // verifier pin. Signed tokens through the real verifier are covered end to end, including
+    // delayed recovery, by the integration tests of `openzeppelin_oidc`.
+    let first = get_stark_keys_from(0x1234);
+    let next = get_stark_keys_from(0x5678);
+    let (initial, request) = fact_vectors(first, next);
+    let address = initial.account;
+    let identity = initial.identity;
+    let valid_until = initial.valid_until;
+    let epoch = initial.epoch;
+    // The registry epoch is 37 from before the first proof's base block, `BLOCK - 10`.
+    deploy_verifier(VERIFIER);
+    set_epoch(epoch);
+    set_block(BLOCK);
+    set_time(NOW);
+    start_cheat_transaction_version_global(3);
+    start_cheat_chain_id_global(83);
+    openzeppelin_testing::declare_and_deploy_at(
+        "OidcRecoveryAccountUpgradeable", address, array![identity],
+    );
+    let account = OidcRecoveryAccount { contract_address: address };
+    snforge_std::start_cheat_proof_facts(
+        address, proof_facts(BLOCK - 10, block_hash(BLOCK - 10), array![initial.fact()].span()),
+    );
+    account.recover_owner(first.public_key, valid_until, initial.acceptance(first));
+    mature_anchor(account, BLOCK, 29);
     snforge_std::start_cheat_proof_facts(
         address, proof_facts(BLOCK, 29, array![request.fact()].span()),
     );
     let other = get_stark_keys_from(41);
     let different = RecoveryMessage { new_key: other.public_key, ..request };
+    // The failed substitution must leave the original proof usable for settlement.
     assert_rejected(different.as_call(different.acceptance(other)), 'OidcRecovery: fact mismatch');
     account.recover_owner(next.public_key, valid_until, request.acceptance(next));
     assert_eq!(
@@ -1386,6 +1526,7 @@ fn test_overflow_restores_queue_after_owner_management() {
     ]
         .span() {
         let request = envelope(nonce, array![*operation].span());
+        // Check storage, class and nonce rollback for each operation.
         assert_rejected(signed_outside(account, request, owner), 'u64_add Overflow');
         assert_eq!(oidc_recovery_slots(address), state);
         assert_eq!(account.get_public_key(), owner.public_key);
@@ -1404,6 +1545,7 @@ fn test_manual_generation_overflow_restores_signer_and_pending_entry() {
     let new_owner = KEY_PAIR_2();
     let accept = get_accept_ownership_signature(address, owner.public_key, new_owner);
     let rotate = call(address, selector!("set_public_key"), (new_owner.public_key, accept));
+    // Inspect signer, queue and nonce rollback after the failed rotation.
     assert_rejected(
         signed_outside(account, envelope(97, array![rotate].span()), owner), 'u64_add Overflow',
     );
@@ -1414,15 +1556,10 @@ fn test_manual_generation_overflow_restores_signer_and_pending_entry() {
 
 #[test]
 fn test_v2_upgrade_clears_its_own_queue_before_upgraded() {
-    let account = installed_account();
+    let (account, v1, _) = upgraded_account(41);
     let address = account.contract_address;
-    let v1 = get_class_hash(address);
-    let v2 = declare_class("OidcRecoveryAccountV2Mock").class_hash;
-    owner_calls(account, 41, array![upgrade_call(account, v2)].span());
     mature_anchor(account, BLOCK, ANCHOR);
-    let next = KEY_PAIR_2();
-    message_for(address, VERIFIER, next.public_key, ANCHOR, EXPIRY, EPOCH)
-        .recover(next, BLOCK, ANCHOR);
+    queue(account);
     set_block(BLOCK + 11);
     let mut spy = spy_events();
     owner_calls(account, 42, array![upgrade_call(account, v1)].span());

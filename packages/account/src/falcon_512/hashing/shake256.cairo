@@ -1425,31 +1425,83 @@ pub(crate) fn theta_then_rounds(
 ) -> ([u128; 10], Row4) {
     run_rounds(absorb_round(st, g4, parities))
 }
+
+/// Keep one copy of each uniform round body in the compiled contract. Passing the
+/// boxed rotation constants avoids carrying every divisor through each call.
+#[inline(never)]
+fn round_stage1(
+    state: ([u128; 12], Lane), rc: u128, constants: Box<RotConstants>,
+) -> ([u128; 12], Lane) {
+    let k = constants.unbox();
+    chi_stage1(rho_pi_stage1(theta_stage1(state, k), k), rc, k)
+}
+
+#[inline(never)]
+fn round_stage2(
+    state: ([u128; 12], Lane), rc: u128, constants: Box<RotConstants>,
+) -> ([u128; 12], Lane) {
+    let k = constants.unbox();
+    chi_stage2(rho_pi(theta_stage2(state, k), k), rc, k)
+}
+
+/// The schedule is fixed. Destructuring the constants removes the round counter
+/// and span checks while keeping the two repeated round bodies out of line.
 pub(crate) fn run_rounds(p: FirstRound) -> ([u128; 10], Row4) {
     let k = rot_constants();
-    let mut rcs = ROUND_CONSTANTS.span();
-    // Round 0 consumes the absorb-fused first round. Rounds 1..=14 share the stage-1
-    // pipeline and rounds 16..=22 the stage-2 pipeline after the transition at round
-    // 15; round 23 ends with the chi that restores the standard lane orientation.
-    // Looping the two uniform stretches keeps the permutation's code size small at a
-    // negligible per-round bookkeeping cost.
-    let rc = *rcs.pop_front().unwrap();
-    let mut st = chi_stage1(rho_pi_stage1(expand_first_round(p, k), k), rc, k);
-    let mut round: u32 = 1;
-    while round != 15 {
-        let rc = *rcs.pop_front().unwrap();
-        st = chi_stage1(rho_pi_stage1(theta_stage1(st, k), k), rc, k);
-        round += 1;
-    }
-    let rc = *rcs.pop_front().unwrap();
-    st = chi_stage2(rho_pi_stage1(theta_stage1(st, k), k), rc, k);
-    round = 16;
-    while round != 23 {
-        let rc = *rcs.pop_front().unwrap();
-        st = chi_stage2(rho_pi(theta_stage2(st, k), k), rc, k);
-        round += 1;
-    }
-    let last_rc = *rcs.pop_front().unwrap();
+    let constants = BoxTrait::new(k);
+    let [
+        rc0,
+        rc1,
+        rc2,
+        rc3,
+        rc4,
+        rc5,
+        rc6,
+        rc7,
+        rc8,
+        rc9,
+        rc10,
+        rc11,
+        rc12,
+        rc13,
+        rc14,
+        rc15,
+        rc16,
+        rc17,
+        rc18,
+        rc19,
+        rc20,
+        rc21,
+        rc22,
+        rc23,
+    ] =
+        ROUND_CONSTANTS;
+    // Round 0 absorbs the input. Rounds 1 through 14 keep the first orientation.
+    let mut st = chi_stage1(rho_pi_stage1(expand_first_round(p, k), k), rc0, k);
+    st = round_stage1(st, rc1, constants);
+    st = round_stage1(st, rc2, constants);
+    st = round_stage1(st, rc3, constants);
+    st = round_stage1(st, rc4, constants);
+    st = round_stage1(st, rc5, constants);
+    st = round_stage1(st, rc6, constants);
+    st = round_stage1(st, rc7, constants);
+    st = round_stage1(st, rc8, constants);
+    st = round_stage1(st, rc9, constants);
+    st = round_stage1(st, rc10, constants);
+    st = round_stage1(st, rc11, constants);
+    st = round_stage1(st, rc12, constants);
+    st = round_stage1(st, rc13, constants);
+    st = round_stage1(st, rc14, constants);
+    // Round 15 switches orientation for rounds 16 through 22.
+    st = chi_stage2(rho_pi_stage1(theta_stage1(st, k), k), rc15, k);
+    st = round_stage2(st, rc16, constants);
+    st = round_stage2(st, rc17, constants);
+    st = round_stage2(st, rc18, constants);
+    st = round_stage2(st, rc19, constants);
+    st = round_stage2(st, rc20, constants);
+    st = round_stage2(st, rc21, constants);
+    st = round_stage2(st, rc22, constants);
+    // Round 23 restores the standard orientation.
     let (
         b00,
         b01,
@@ -1504,7 +1556,7 @@ pub(crate) fn run_rounds(p: FirstRound) -> ([u128; 10], Row4) {
                 b18,
                 b19,
             ),
-            last_rc,
+            rc23,
             k,
         ),
         (b20, b21, b22, b23, b24),

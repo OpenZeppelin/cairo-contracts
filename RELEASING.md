@@ -117,9 +117,10 @@ Forward-port release fixes and the final changelog to `main` when needed.
 
 ## Social login deployments
 
-`OidcRecoveryAccountUpgradeable` takes its configuration as constructor arguments, so its release
-class hash, printed by `scripts/generate_class_hashes.py` with the other presets, is the same on
-every network. So is the `OidcRecoveryVerifier` class.
+`OidcRecoveryAccountUpgradeable` takes the enrolled identity and the verifier address for that
+network as constructor arguments and fixes its recovery policy in the class, so its release class
+hash, printed by `scripts/generate_class_hashes.py` with the other presets, is the same on every
+network. So is the `OidcRecoveryVerifier` class.
 
 On each network, deploy the verifier with the qualified registry and deployed executor addresses
 as constructor arguments, in that order. Verify both addresses with the verifier's getters.

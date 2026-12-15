@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: MIT */
 // Check that the RSA witness fixtures are exactly the `RSA2048SignatureWithHint` calldata that
 // the Garaga 1.1.0 SDK (`rsa2048Sha256CalldataBuilder`) produces for the same token, signature and
-// modulus: 15 token witnesses and the 2 malformed-modulus witnesses. The builder refuses the other
+// modulus: 16 token witnesses and the 2 malformed-modulus witnesses. The builder refuses the other
 // two RSA fixtures: `bad_padding` (the recovered block is not the expected message) and
 // `signature_above_modulus` (the signature is not below the modulus); the generator's integer
 // arithmetic produces those. Run with NODE_PATH pointing at an installation of `garaga@1.1.0`.
@@ -45,6 +45,7 @@ function readByteArray(words) {
             "signed_header_512_payload_2048", "signed_header_513", "signed_payload_2049"]
             .map(name => [name, main]),
         ["second_key", second],
+        ["example", fromLimbs(fixture("example_modulus"))],
     ];
     const names = tokens.map(([name]) => name);
     for (const [name, n] of tokens) {

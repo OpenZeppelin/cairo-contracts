@@ -11,8 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `IOidcRecovery` for Stark account recovery and `IOIDC_RECOVERY_ID` for SRC5 discovery (#1795)
-- `IOidcRecoveryVerifier` for Google ID token proofs and live registry epoch reads (#1795)
+- `IOidcRecovery` for Stark account recovery, `IOIDC_RECOVERY_ID` for SRC5 discovery, and its
+  `RecoveryState` and `PendingRecovery` views (#1795)
+- `IOidcRecoveryVerifier` for RS256 ID token proofs from issuers with active registry keys and
+  live registry epoch reads (#1795)
+- `IJwkRegistryReader` and `Rsa2048Modulus` for the issuer-key registry reads the verifier
+  makes (#1795)
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces for
   quorum-based STARK-curve accounts (#1745)
 

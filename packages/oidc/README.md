@@ -176,7 +176,9 @@ proof facts to the payer's settlement invoke.
   of printable ASCII without spaces (`0x21` through `0x7e`). Claim strings must be unescaped.
   `aud` (at most 512 bytes), `sub` (at most 255 bytes) and optional `azp` are nonempty printable
   ASCII. `exp`, `iat` and optional `nbf` are unsigned decimal `u64` without leading zeros, with
-  `iat < exp` and `nbf <= iat` when present. The identity commits to `aud`. The verifier checks
+  `iat < exp` and `nbf <= iat` when present. This orders the issuer's times only: settlement
+  checks the block timestamp against the coarse expiry and not against `nbf`. The identity commits
+  to `aud`. The verifier checks
   the shape of `azp` and imposes no client allowlist, so a client in the audience's Google Cloud
   project can obtain tokens it accepts (see the trust model).
 - The modulus is odd and exactly 2048 bits, and the exponent is 65537.

@@ -2,7 +2,7 @@
 // OpenZeppelin Contracts for Cairo v4.0.1 (oidc/src/tests/common.cairo)
 
 use core::array::ArrayTrait;
-use garaga::signatures::rsa::RSA2048PublicKey;
+use openzeppelin_interfaces::oidc_recovery::Rsa2048Modulus;
 use openzeppelin_testing::declare_and_deploy_at;
 use snforge_std::fs::{FileTrait, read_txt};
 use snforge_std::{
@@ -11,11 +11,12 @@ use snforge_std::{
 };
 use starknet::account::Call;
 use starknet::{ContractAddress, ResourcesBounds};
-use crate::config::{JWK_REGISTRY, PROVER_EXECUTOR};
 use crate::executor::{IProverExecutorDispatcher, IProverExecutorDispatcherTrait};
 use crate::verifier::Transition;
 
 pub const VERIFIER: ContractAddress = 876;
+pub const REGISTRY: ContractAddress = 877;
+pub const EXECUTOR: ContractAddress = 878;
 
 pub fn fixture(name: ByteArray) -> Span<felt252> {
     read_txt(@FileTrait::new(format!("tests/vectors/{}.txt", name))).span()
@@ -35,7 +36,7 @@ pub fn token(name: ByteArray) -> Token {
     result
 }
 
-pub fn modulus() -> RSA2048PublicKey {
+pub fn modulus() -> Rsa2048Modulus {
     let mut words = fixture("modulus");
     Serde::deserialize(ref words).unwrap()
 }
@@ -77,22 +78,24 @@ pub fn deploy() {
     deploy_with_verifier_at(VERIFIER);
 }
 
-/// Deploys the registry fixture and the executor at their pinned addresses and the verifier at
-/// `verifier`, then sets a valid virtual transaction context for the executor.
+/// Deploys the registry and executor, pins both in the verifier at `verifier`, then sets a valid
+/// virtual transaction context for the executor.
 pub fn deploy_with_verifier_at(verifier: ContractAddress) {
     let mut args = array![24];
     args.append_span(fixture("modulus"));
     args.append(24);
     args.append_span(fixture("other_modulus"));
     args.append(37);
-    declare_and_deploy_at("MockRegistry", JWK_REGISTRY, args);
-    declare_and_deploy_at("OidcRecoveryVerifier", verifier, array![]);
-    declare_and_deploy_at("ProverExecutor", PROVER_EXECUTOR, array![]);
+    declare_and_deploy_at("MockRegistry", REGISTRY, args);
+    declare_and_deploy_at("ProverExecutor", EXECUTOR, array![]);
+    declare_and_deploy_at(
+        "OidcRecoveryVerifier", verifier, array![REGISTRY.into(), EXECUTOR.into()],
+    );
     start_cheat_chain_id(verifier, 83);
-    start_cheat_transaction_version(PROVER_EXECUTOR, 3);
-    start_cheat_caller_address(PROVER_EXECUTOR, 0.try_into().unwrap());
-    start_cheat_tip(PROVER_EXECUTOR, 0);
-    start_cheat_resource_bounds(PROVER_EXECUTOR, zero_price_bounds());
+    start_cheat_transaction_version(EXECUTOR, 3);
+    start_cheat_caller_address(EXECUTOR, 0.try_into().unwrap());
+    start_cheat_tip(EXECUTOR, 0);
+    start_cheat_resource_bounds(EXECUTOR, zero_price_bounds());
 }
 
 /// The virtual OS caps validation at this much Sierra gas (`VALIDATE_MAX_SIERRA_GAS`).
@@ -136,7 +139,7 @@ pub fn zero_price_bounds() -> Span<ResourcesBounds> {
 /// both together fit `PROVER_L2_GAS`, that execution stays within `PROVING_MARGIN_GAS` and that
 /// `__execute__` returns the dispatched call's return data.
 pub fn prove_through_executor(verifier: ContractAddress, calldata: Span<felt252>) {
-    let executor = IProverExecutorDispatcher { contract_address: PROVER_EXECUTOR };
+    let executor = IProverExecutorDispatcher { contract_address: EXECUTOR };
     let calls = array![Call { to: verifier, selector: selector!("prove_oidc_recovery"), calldata }];
     let start = core::testing::get_available_gas();
     assert_eq!(executor.__validate__(calls.clone()), starknet::VALIDATED);
@@ -171,16 +174,16 @@ pub fn repeat(byte: u8, count: usize) -> ByteArray {
 
 #[starknet::contract]
 mod MockRegistry {
-    use garaga::signatures::rsa::RSA2048PublicKey;
+    use openzeppelin_interfaces::oidc_recovery::{IJwkRegistryReader, Rsa2048Modulus};
     use starknet::storage::{
         Map, StorageMapReadAccess, StorageMapWriteAccess, StoragePointerReadAccess,
         StoragePointerWriteAccess,
     };
-    use crate::registry::IJwkRegistryReader;
 
     #[storage]
     struct Storage {
         modulus: Map<(bool, u32), felt252>,
+        example_modulus: Option<[[felt252; 4]; 6]>,
         first_inactive: bool,
         epoch: u64,
     }
@@ -199,7 +202,10 @@ mod MockRegistry {
 
     #[abi(embed_v0)]
     impl ReaderImpl of IJwkRegistryReader<ContractState> {
-        fn get_key(self: @ContractState, iss: ByteArray, kid: ByteArray) -> RSA2048PublicKey {
+        fn get_key(self: @ContractState, iss: ByteArray, kid: ByteArray) -> Rsa2048Modulus {
+            if iss == "https://issuer.example" && kid == "test-key" {
+                return Rsa2048Modulus { chunks: self.example_modulus.read().expect('UNKNOWN_KID') };
+            }
             let second = kid == "second-key";
             assert(
                 iss == "https://accounts.google.com"

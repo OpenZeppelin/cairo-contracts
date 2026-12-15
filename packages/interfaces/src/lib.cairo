@@ -31,3 +31,6 @@ pub mod upgrades;
 // Utils
 pub mod utils;
 pub use utils::{deployments, nonces, snip12};
+
+#[cfg(test)]
+mod tests;

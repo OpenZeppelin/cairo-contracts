@@ -9,13 +9,13 @@
 //!
 //! Garaga verifies the same relation through circuits, which compile to the `RangeCheck96`,
 //! `AddMod` and `MulMod` builtins that the SNIP-36 prover refuses. This module does the arithmetic
-//! with plain `felt252` operations and imports only Garaga's key type. The witness is Garaga's
+//! with plain `felt252` operations. The witness is compatible with Garaga's
 //! `RSA2048SignatureWithHint` serialization: signature, expected message, then the quotient and
 //! remainder of each of the 17 modular reductions of `s^65537 mod n` (16 squarings, then one
 //! multiplication by `s`). Every value is 24 limbs of 96 bits, low to high.
 
 use core::sha256::compute_sha256_byte_array;
-use garaga::signatures::rsa::RSA2048PublicKey;
+use openzeppelin_interfaces::oidc_recovery::Rsa2048Modulus;
 
 const LIMBS: usize = 24;
 const REDUCTIONS: usize = 17;
@@ -40,7 +40,7 @@ pub mod Errors {
 /// A malformed witness (wrong length, a limb of 2^96 or more, or a top limb out of range) fails
 /// with `BAD_RSA_HINT`. A well-formed witness that does not prove a valid signature fails with
 /// `BAD_SIGNATURE`, as does a modulus that is even or not exactly 2048 bits.
-pub(crate) fn verify(key: RSA2048PublicKey, witness: Span<felt252>, message: @ByteArray) {
+pub(crate) fn verify(key: Rsa2048Modulus, witness: Span<felt252>, message: @ByteArray) {
     assert(witness.len() == WITNESS_LEN, Errors::BAD_RSA_HINT);
     let mut witness = witness;
 
@@ -72,7 +72,7 @@ pub(crate) fn verify(key: RSA2048PublicKey, witness: Span<felt252>, message: @By
 
 /// Returns the 24 limbs of the registry modulus. Panics with `BAD_SIGNATURE` unless every limb is
 /// in range (limbs 22 and 23 zero), the modulus is odd and bit 2047 is set.
-pub(crate) fn decode_modulus(key: RSA2048PublicKey) -> Span<felt252> {
+pub(crate) fn decode_modulus(key: Rsa2048Modulus) -> Span<felt252> {
     let mut key_words = array![];
     key.serialize(ref key_words);
     let mut key_words = key_words.span();

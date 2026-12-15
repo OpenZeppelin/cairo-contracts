@@ -23,7 +23,6 @@ scarb.workspace = true
 
 [dependencies]
 starknet.workspace = true
-garaga = "=1.1.0"
 openzeppelin_interfaces = { version = "2.2.0", path = "../interfaces" }
 
 [dev-dependencies]

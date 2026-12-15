@@ -176,7 +176,7 @@ python3 scripts/generate_class_hashes.py
 
 The script builds the `openzeppelin_presets` release artifacts and prints the `CLASS_HASH_SCARB_VERSION` and `CLASS_HASHES` constants for every current preset. Copy them into the corresponding `content/contracts-cairo/<version>/utils/constants.js` file in the documentation repository and update the preset table when its entries change. Pass `--no-build` to reuse existing release artifacts.
 
-The script leaves out `OidcRecoveryAccountUpgradeable`: its checked-in class pins a development verifier placeholder, so its hash is not an enrollment class. Replace the development verifier address before publishing an enrollment class. Maintain the published enrollment class hashes per network as an append-only list so wallets can still derive addresses enrolled with older classes.
+`OidcRecoveryAccountUpgradeable` takes the identity and the verifier address as constructor arguments, so its class hash is the same on every network. [RELEASING.md](RELEASING.md#social-login-deployments) describes the per-network verifier deployments.
 
 ### Testing package API documentation
 

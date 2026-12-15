@@ -81,15 +81,15 @@ pub mod OidcRecoveryAccountV2Mock {
 
     #[external(v0)]
     fn revision(self: @ContractState) -> (u64, u64, felt252) {
-        let (_, _, nonce, _) = self.oidc_recovery.recovery_state();
-        let (queued_key, _, _, _) = self.oidc_recovery.pending_recovery();
+        let nonce = self.oidc_recovery.recovery_state().recovery_nonce;
+        let queued_key = self.oidc_recovery.pending_recovery().new_key;
         (2, nonce, queued_key)
     }
 
     #[external(v0)]
     fn grant_delegate(ref self: ContractState, delegate: ContractAddress) {
         self.account.assert_only_self();
-        let (_, generation, _, _) = self.oidc_recovery.recovery_state();
+        let generation = self.oidc_recovery.recovery_state().generation;
         self.delegate.write(delegate);
         self.delegated_generation.write(generation);
     }
@@ -98,7 +98,7 @@ pub mod OidcRecoveryAccountV2Mock {
     fn write_delegated_value(ref self: ContractState, value: felt252) {
         let caller = starknet::get_caller_address();
         assert(!caller.is_zero() && caller == self.delegate.read(), 'Mock: wrong delegate');
-        let (_, generation, _, _) = self.oidc_recovery.recovery_state();
+        let generation = self.oidc_recovery.recovery_state().generation;
         assert(self.delegated_generation.read() == generation, 'Mock: stale delegation');
         self.delegated_value.write(value);
     }

@@ -1,15 +1,40 @@
 use core::poseidon::poseidon_hash_span;
+use openzeppelin_account::extensions::oidc_recovery::storage_utils::RecoveryCounters;
 use openzeppelin_interfaces::accounts::{IPublicKeyDispatcher, IPublicKeyDispatcherTrait};
-use openzeppelin_interfaces::oidc_recovery::{IOidcRecoveryDispatcher, IOidcRecoveryDispatcherTrait};
+use openzeppelin_interfaces::oidc_recovery::{
+    IOidcRecoveryDispatcher, IOidcRecoveryDispatcherTrait, PendingRecovery, RecoveryState,
+};
 use openzeppelin_testing::signing::{SerializedSigning, StarkKeyPair};
 use openzeppelin_testing::{EventSpyExt, EventSpyQueue, ExpectedEvent, declare_and_deploy_at};
 use snforge_std::{Event, EventsFilterTrait, start_cheat_proof_facts};
 use starknet::ContractAddress;
 use starknet::account::Call;
+use starknet::storage_access::StorePacking;
 use starknet::syscalls::call_contract_syscall;
+use crate::mocks::oidc_recovery::MOCK_VERIFIER;
 
 pub const CHAIN_ID: felt252 = 'SN_SEPOLIA';
 pub const IDENTITY: felt252 = 'oidc identity';
+
+/// No queued key, incumbent, finalization window or epoch.
+pub const EMPTY_QUEUE: PendingRecovery = PendingRecovery {
+    new_key: 0, replaced_key: 0, ready_at: 0, expires_at: 0, epoch: 0,
+};
+
+/// Expected authorization state for the default mock enrollment.
+pub fn expected_state(generation: u64, recovery_nonce: u64, anchor_block: u64) -> RecoveryState {
+    RecoveryState {
+        identity: IDENTITY, verifier: MOCK_VERIFIER, generation, recovery_nonce, anchor_block,
+    }
+}
+
+/// Seeds the full packed counter slot for overflow tests.
+pub fn store_counters(
+    address: ContractAddress, generation: u64, recovery_nonce: u64, anchor_block: u64,
+) {
+    let value = StorePacking::pack(RecoveryCounters { generation, recovery_nonce, anchor_block });
+    snforge_std::store(address, selector!("OidcRecovery_counters"), array![value].span());
+}
 
 /// Proof facts format version written by the protocol (`'PROOF1'` or `'PROOF2'`).
 pub const PROOF_VERSION: felt252 = 'PROOF1';
@@ -93,15 +118,15 @@ pub fn message_for(
     epoch: u64,
 ) -> RecoveryMessage {
     let recovery = IOidcRecoveryDispatcher { contract_address: account };
-    let (identity, generation, nonce, _) = recovery.recovery_state();
+    let state = recovery.recovery_state();
     let current_key = IPublicKeyDispatcher { contract_address: account }.get_public_key();
     RecoveryMessage {
         verifier,
         chain_id: CHAIN_ID,
         account,
-        identity,
-        generation,
-        nonce,
+        identity: state.identity,
+        generation: state.generation,
+        nonce: state.recovery_nonce,
         current_key,
         new_key,
         anchor,
@@ -183,6 +208,11 @@ pub fn queued(key: felt252, ready_at: u64) -> Event {
 }
 
 /// Returns the expected cancellation event.
-pub fn canceled() -> Event {
-    event(selector!("OidcRecoveryCanceled"))
+pub fn canceled(new_key: felt252) -> Event {
+    event(selector!("OidcRecoveryCanceled")).key(new_key)
+}
+
+/// Returns the expected event for a nonce advance, even with no queued recovery.
+pub fn invalidated(recovery_nonce: u64, anchor_block: u64) -> Event {
+    event(selector!("OidcRecoveryInvalidated")).data(recovery_nonce).data(anchor_block)
 }

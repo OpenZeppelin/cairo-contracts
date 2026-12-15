@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // OpenZeppelin Contracts for Cairo v4.0.1 (oidc/src/tests/test_rsa.cairo)
 
-use garaga::signatures::rsa::RSA2048PublicKey;
+use openzeppelin_interfaces::oidc_recovery::Rsa2048Modulus;
 use crate::rsa::{
     check_reduction, check_signature_below_modulus, decode_modulus, read_chunks, verify,
 };
@@ -98,7 +98,7 @@ fn test_short_witness_is_rejected_before_the_expected_message() {
     check(t, w.slice(0, w.len() - 1));
 }
 
-fn key(name: ByteArray) -> RSA2048PublicKey {
+fn key(name: ByteArray) -> Rsa2048Modulus {
     let mut words = fixture(name);
     Serde::deserialize(ref words).unwrap()
 }
@@ -372,9 +372,40 @@ fn test_hinted_message_differs_from_signing_input() {
     check(t, w);
 }
 
-fn modulus_with(index: usize, value: felt252) -> RSA2048PublicKey {
+fn modulus_with(index: usize, value: felt252) -> Rsa2048Modulus {
     let mut w = replace_word(fixture("modulus"), index, value);
     Serde::deserialize(ref w).unwrap()
+}
+
+#[test]
+fn test_registry_modulus_serde_layout() {
+    // Garaga 1.1.0 writes w0 through w5, each in limb0 through limb3 order, without a length.
+    let key = Rsa2048Modulus {
+        chunks: [
+            [1, 2, 3, 4], [11, 12, 13, 14], [21, 22, 23, 24], [31, 32, 33, 34], [41, 42, 43, 44],
+            [51, 52, 53, 54],
+        ],
+    };
+    let mut words = array![];
+    key.serialize(ref words);
+    assert_eq!(
+        words,
+        array![
+            1, 2, 3, 4, 11, 12, 13, 14, 21, 22, 23, 24, 31, 32, 33, 34, 41, 42, 43, 44, 51, 52, 53,
+            54,
+        ]
+    );
+    words.append(99);
+    let mut input = words.span();
+    let decoded: Rsa2048Modulus = Serde::deserialize(ref input).unwrap();
+    assert_eq!(decoded.chunks, key.chunks);
+    assert_eq!(input, array![99].span());
+}
+
+#[test]
+#[should_panic(expected: 'BAD_SIGNATURE')]
+fn test_registry_modulus_limb_at_2_pow_96() {
+    decode_modulus(modulus_with(20, 0x1000000000000000000000000));
 }
 
 #[test]

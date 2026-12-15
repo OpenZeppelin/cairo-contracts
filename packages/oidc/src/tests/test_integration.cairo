@@ -5,9 +5,8 @@
 //! emitted messages, as proof facts, drive the real OIDC recovery account preset through first
 //! installation and a delayed recovery.
 //!
-//! The verifier is deployed at the preset's configured verifier address and every settlement
-//! fact is computed from that address, so these tests hold for any verifier pin. The wire
-//! vectors are checked separately against their own fixed sender.
+//! The preset receives the deployed verifier address at construction. The wire vectors are
+//! checked separately against their own fixed sender.
 
 use core::poseidon::poseidon_hash_span;
 use openzeppelin_interfaces::accounts::{
@@ -15,7 +14,7 @@ use openzeppelin_interfaces::accounts::{
 };
 use openzeppelin_interfaces::oidc_recovery::{
     IOidcRecoveryDispatcher, IOidcRecoveryDispatcherTrait, IOidcRecoverySafeDispatcher,
-    IOidcRecoverySafeDispatcherTrait,
+    IOidcRecoverySafeDispatcherTrait, PendingRecovery, RecoveryState,
 };
 use openzeppelin_presets::oidc_recovery_account::OidcRecoveryAccountUpgradeable::OidcRecoveryConfig;
 use openzeppelin_testing::constants::stark::{KEY_PAIR, KEY_PAIR_2};
@@ -26,12 +25,11 @@ use snforge_std::{
     start_cheat_block_timestamp, start_cheat_chain_id, start_cheat_proof_facts, store,
 };
 use starknet::ContractAddress;
-use crate::config::{JWK_REGISTRY, PROVER_EXECUTOR};
 use crate::verifier::Transition;
-use super::common::{calldata, deploy_with_verifier_at, fixture, prove_through_executor, token};
+use super::common::{
+    EXECUTOR, REGISTRY, VERIFIER, calldata, deploy, fixture, prove_through_executor, token,
+};
 
-/// The verifier the preset settles against, whatever its configured value.
-const VERIFIER: ContractAddress = OidcRecoveryConfig::VERIFIER;
 const RECOVERY_DELAY: u64 = OidcRecoveryConfig::RECOVERY_DELAY;
 const FINALIZE_WINDOW: u64 = OidcRecoveryConfig::FINALIZE_WINDOW;
 const ACCOUNT: ContractAddress = 0x50c1a1;
@@ -128,13 +126,15 @@ fn enrollment() -> Transition {
     }
 }
 
-/// Deploys the real verifier at the preset's verifier address, proves the enrollment token and
+/// Deploys the real verifier, proves the enrollment token and
 /// deploys the preset for the token's identity, with the settlement context of a fresh proof.
 fn setup() -> Span<felt252> {
-    deploy_with_verifier_at(VERIFIER);
+    deploy();
     let payload = prove("enrollment", enrollment());
     let identity = *payload.at(3);
-    declare_and_deploy_at("OidcRecoveryAccountUpgradeable", ACCOUNT, array![identity]);
+    declare_and_deploy_at(
+        "OidcRecoveryAccountUpgradeable", ACCOUNT, array![identity, VERIFIER.into()],
+    );
     start_cheat_chain_id(ACCOUNT, CHAIN);
     start_cheat_block_number(ACCOUNT, CURRENT_BLOCK);
     start_cheat_block_timestamp(ACCOUNT, INSTALL_TIME);
@@ -175,7 +175,16 @@ fn test_verifier_message_installs_first_owner() {
         IPublicKeyDispatcher { contract_address: ACCOUNT }.get_public_key(), KEY_PAIR().public_key,
     );
     let state = IOidcRecoveryDispatcher { contract_address: ACCOUNT }.recovery_state();
-    assert_eq!(state, (*payload.at(3), 1, 1, CURRENT_BLOCK));
+    assert_eq!(
+        state,
+        RecoveryState {
+            identity: *payload.at(3),
+            verifier: VERIFIER,
+            generation: 1,
+            recovery_nonce: 1,
+            anchor_block: CURRENT_BLOCK
+        }
+    );
     assert!(signs(KEY_PAIR()));
 }
 
@@ -192,7 +201,8 @@ fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
     start_cheat_block_hash(ACCOUNT, CURRENT_BLOCK, ANCHOR);
     start_cheat_block_number(ACCOUNT, RECOVERY_BLOCK);
     start_cheat_block_timestamp(ACCOUNT, RECOVERY_TIME);
-    let (identity, generation, recovery_nonce, anchor_block) = account.recovery_state();
+    let state = account.recovery_state();
+    let RecoveryState { identity, generation, recovery_nonce, anchor_block, .. } = state;
     assert_eq!(anchor_block, CURRENT_BLOCK);
     let t = Transition {
         chain: CHAIN,
@@ -220,10 +230,18 @@ fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
 
     let ready_at = RECOVERY_TIME + RECOVERY_DELAY;
     assert_eq!(
-        account.pending_recovery(), (new.public_key, ready_at, ready_at + FINALIZE_WINDOW, 37)
+        account.pending_recovery(),
+        PendingRecovery {
+            new_key: new.public_key,
+            replaced_key: old.public_key,
+            ready_at,
+            expires_at: ready_at + FINALIZE_WINDOW,
+            epoch: 37
+        }
     );
     assert_eq!(
-        account.recovery_state(), (identity, generation, recovery_nonce + 1, RECOVERY_BLOCK)
+        account.recovery_state(),
+        RecoveryState { recovery_nonce: recovery_nonce + 1, anchor_block: RECOVERY_BLOCK, ..state }
     );
     assert_eq!(IPublicKeyDispatcher { contract_address: ACCOUNT }.get_public_key(), old.public_key);
     assert!(signs(old));
@@ -242,9 +260,18 @@ fn test_verifier_message_queues_and_finalizes_delayed_recovery() {
     account.finalize_recovery(new.public_key);
 
     assert_eq!(IPublicKeyDispatcher { contract_address: ACCOUNT }.get_public_key(), new.public_key);
-    assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
     assert_eq!(
-        account.recovery_state(), (identity, generation + 1, recovery_nonce + 1, finalize_block),
+        account.pending_recovery(),
+        PendingRecovery { new_key: 0, replaced_key: 0, ready_at: 0, expires_at: 0, epoch: 0 }
+    );
+    assert_eq!(
+        account.recovery_state(),
+        RecoveryState {
+            generation: generation + 1,
+            recovery_nonce: recovery_nonce + 1,
+            anchor_block: finalize_block,
+            ..state
+        },
     );
     assert!(signs(new));
     assert!(!signs(old));
@@ -259,7 +286,7 @@ fn test_mismatched_messages_are_rejected_by_the_account() {
     let accept = acceptance(KEY_PAIR(), 0, 0, 0);
 
     // The same payload from any other sender, such as a verifier at another address.
-    set_proof_facts(BASE_BLOCK, BASE_BLOCK_HASH, fact(PROVER_EXECUTOR, payload));
+    set_proof_facts(BASE_BLOCK, BASE_BLOCK_HASH, fact(EXECUTOR, payload));
     let err = account.recover_owner(new_key, VALID_UNTIL, accept).unwrap_err();
     assert_eq!(*err.at(0), 'OidcRecovery: fact mismatch');
 
@@ -270,7 +297,7 @@ fn test_mismatched_messages_are_rejected_by_the_account() {
 
     // An emergency revocation after proving moves the live epoch away from the proven one. The
     // epoch only increases, so this probe comes last.
-    store(JWK_REGISTRY, selector!("epoch"), array![38].span());
+    store(REGISTRY, selector!("epoch"), array![38].span());
     let err = account.recover_owner(new_key, VALID_UNTIL, accept).unwrap_err();
     assert_eq!(*err.at(0), 'OidcRecovery: fact mismatch');
 

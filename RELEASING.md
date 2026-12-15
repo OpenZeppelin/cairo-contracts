@@ -117,17 +117,20 @@ Forward-port release fixes and the final changelog to `main` when needed.
 
 ## Social login deployments
 
-Before declaring the production verifier, replace `JWK_REGISTRY` and `PROVER_EXECUTOR` in
-[`config.cairo`](packages/oidc/src/config.cairo) with the target network's qualified registry and
-deployed executor addresses. Deploy that verifier, then replace `OIDC_RECOVERY_VERIFIER_PLACEHOLDER`
-in [`oidc_recovery_account.cairo`](packages/presets/src/oidc_recovery_account.cairo) before declaring an
-enrollment class. Rebuild and verify the configured artifacts for each network before declaration.
-These steps apply whether one wallet operator serves many dApps or an integrator deploys for its
-own dApp. Publish the registry administrator of the pinned registry with the addresses.
+`OidcRecoveryAccountUpgradeable` takes its configuration as constructor arguments, so its release
+class hash, printed by `scripts/generate_class_hashes.py` with the other presets, is the same on
+every network. So is the `OidcRecoveryVerifier` class.
 
-Publish an append-only list of enrollment class hashes per network. Keep older hashes discoverable
-even when their classes are retired from new enrollment. A different enrollment class derives a
-different account address from the same identity. See the [verifier deployment notes](packages/oidc/README.md#release-gate).
+On each network, deploy the verifier with the qualified registry and deployed executor addresses
+as constructor arguments, in that order. Verify both addresses with the verifier's getters.
+Publish an append-only list of verifier deployments per network, including the verifier address,
+release version, registry address and administrator, and executor address. Indicate which verifier
+to use for new enrollments.
+
+Enroll accounts with `[identity, verifier]` as constructor calldata. Keep historical deployments
+discoverable because wallets need the original verifier address and enrollment class hash to
+derive an existing account's address, even after the owner calls `set_verifier`.
+See the [verifier deployment notes](packages/oidc/README.md#release-gate).
 
 `openzeppelin_interfaces` is versioned independently, and the published 2.2.0 has no
 `oidc_recovery` module. The workspace `path` dependencies hide this locally. The release that

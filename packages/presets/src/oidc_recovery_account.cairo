@@ -4,8 +4,8 @@
 /// # OIDC Recovery Account Preset
 ///
 /// An upgradeable Stark account with SRC9 outside execution and proof-authorized owner recovery.
-/// Deploy through the UDC with the identity as both salt and constructor calldata and with
-/// `not_from_zero = false`. Until the first recovery installs an owner, native validation and
+/// Deploy through the UDC with the identity as salt, `[identity, verifier]` as constructor calldata
+/// and `not_from_zero = false`. Until the first recovery installs an owner, native validation and
 /// SRC9 reject all signatures.
 #[starknet::contract(account)]
 pub mod OidcRecoveryAccountUpgradeable {
@@ -23,18 +23,14 @@ pub mod OidcRecoveryAccountUpgradeable {
     component!(path: UpgradeableComponent, storage: upgradeable, event: UpgradeableEvent);
     component!(path: OidcRecoveryComponent, storage: oidc_recovery, event: OidcRecoveryEvent);
 
-    /// Development placeholder. Replace with the deployed immutable V1 verifier before declaring
-    /// the enrollment class.
-    pub const OIDC_RECOVERY_VERIFIER_PLACEHOLDER: ContractAddress = 'OZ_OIDC_VERIFIER_PLACEHOLDER'
-        .try_into()
-        .unwrap();
-
     /// Delays subsequent recovery by 48 hours with a seven-day finalization window and caps
     /// proof age at 1,000 blocks.
     pub impl OidcRecoveryConfig of ImmutableConfig {
-        const VERIFIER: ContractAddress = OIDC_RECOVERY_VERIFIER_PLACEHOLDER;
         const RECOVERY_DELAY: u64 = 172800;
         const FINALIZE_WINDOW: u64 = 604800;
+        // Unlike the delay and window in seconds, this bound is in blocks. At roughly 2 s
+        // per block, 1,000 blocks is about 33 minutes. Faster blocks shorten that time.
+        // Size this from a measured end-to-end proving and settlement flow before release.
         const MAX_PROOF_AGE_BLOCKS: u64 = 1000;
     }
 
@@ -99,13 +95,13 @@ pub mod OidcRecoveryAccountUpgradeable {
         OidcRecoveryEvent: OidcRecoveryComponent::Event,
     }
 
-    /// Enrolls a nonzero identity and emits `OwnerAdded(0)` while awaiting the first proof.
+    /// Enrolls a nonzero identity and verifier. Emits `OwnerAdded(0)` for the ownerless account.
     #[constructor]
-    pub fn constructor(ref self: ContractState, identity: felt252) {
+    pub fn constructor(ref self: ContractState, identity: felt252, verifier: ContractAddress) {
         // Constructor-only initialization with no signer installed.
         self.account.initializer(0);
         self.src9.initializer();
-        self.oidc_recovery.initializer(identity);
+        self.oidc_recovery.initializer(identity, verifier);
     }
 
     #[abi(embed_v0)]

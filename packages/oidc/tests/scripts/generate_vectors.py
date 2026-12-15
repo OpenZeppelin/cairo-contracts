@@ -34,6 +34,8 @@ KEY = private_key(P, Q)
 N = KEY[0]
 FIELD = 2**251 + 17 * 2**192 + 1
 ISS = "https://accounts.google.com"
+LEGACY_ISS = "accounts.google.com"
+EXAMPLE_ISS = "https://issuer.example"
 CHAIN, ACCOUNT, PEPPER, VERIFIER, EPOCH = 83, 123, 17, 876, 37
 # Stark curve, for the public key of the test-only secret 'PRIVATE_KEY' used by
 # `openzeppelin_testing::constants::stark::KEY_PAIR`.
@@ -158,6 +160,11 @@ OTHER_P, OTHER_Q = test_prime("oz-oidc second-key p", 0b11), test_prime("oz-oidc
 OTHER_KEY = private_key(OTHER_P, OTHER_Q)
 OTHER_N = OTHER_KEY[0]
 
+# The example issuer uses the same kid as the initial token but its own test-only key.
+EXAMPLE_KEY = private_key(test_prime("oz-oidc example p", 0b11),
+                          test_prime("oz-oidc example q", 0b11))
+
+
 def rsa_hint(s, block, n):
     """Garaga RSA2048SignatureWithHint words: s, the expected block, then 16 squarings and one
     multiplication by s, each as a quotient and remainder modulo n."""
@@ -245,14 +252,18 @@ def consistent_witness(name, modulus_bits_top, label, block, even=False):
     return n
 
 
+def identity(iss, aud=b"a"*31, sub=b"123", pepper=PEPPER):
+    normalized = ISS if iss == LEGACY_ISS else iss
+    return poseidon([*byte_array(normalized.encode()), *byte_array(aud), *byte_array(sub), pepper])
+
+
 def vector(name, anchor, reverse=False, corrupt_padding=False, account=ACCOUNT, new_key=7,
-           verifier=VERIFIER, state=None):
+           verifier=VERIFIER, state=None, iss=ISS, key=KEY):
     if state is None:
         state = (0, 0, 0) if anchor == 0 else (2, 3, 5)
     transition = [CHAIN, account, *state, new_key, anchor]
     nonce = poseidon([felt(b"OZ_OIDC_NONCE_V1"), *transition, 19])
-    identity = poseidon([*byte_array(ISS.encode()), *byte_array(b"a" * 31), *byte_array(b"123"), PEPPER])
-    payload = dict(iss=ISS if anchor == 0 else "accounts.google.com", sub="123", aud="a"*31,
+    payload = dict(iss=iss, sub="123", aud="a"*31,
                    iat=1700, exp=3601, nonce=hex(nonce), nbf=1700, azp="mobile", seq=0)
     header = segment(dict(alg="RS256", kid="test-key"))
     # Find a signature below 2^2040, whose 256-byte encoding starts with a zero octet. Keep the
@@ -260,7 +271,7 @@ def vector(name, anchor, reverse=False, corrupt_padding=False, account=ACCOUNT, 
     # JSON serialization.
     while True:
         original = header + b"." + segment(payload)
-        if sign(KEY, original) < 2**2040:
+        if sign(key, original) < 2**2040:
             break
         payload["seq"] += 1
     if name == "leading_zero_nonce":
@@ -289,16 +300,16 @@ def vector(name, anchor, reverse=False, corrupt_padding=False, account=ACCOUNT, 
         text = text.replace('"NUMBERS"', "[1E2,1E+2,1E-2,1e2,1e+2,1e-2,-0,0.5,-1.25E-3]")
         body = base64.urlsafe_b64encode(text.encode()).rstrip(b"=")
     signed = header + b"." + body
-    s, block = sign(KEY, signed), pkcs1_block(signed)
+    s, block = sign(key, signed), pkcs1_block(signed)
     if corrupt_padding:
         # Byte 127 of the block, inside the 0xff padding, becomes 0xfe.
         block -= 1 << (8 * (255 - 127))
-        s = rsa_root(KEY, block)
-    hint = rsa_hint(s, block, N)
+        s = rsa_root(key, block)
+    hint = rsa_hint(s, block, key[0])
     emit(name, [*byte_array(header), *byte_array(body), len(hint), *hint])
-    message = [felt(b"OZ_OIDC_REC_V1"), CHAIN, account, identity, *transition[2:], 3600, EPOCH]
+    message = [felt(b"OZ_OIDC_REC_V1"), CHAIN, account, identity(iss), *transition[2:], 3600, EPOCH]
     assert len(message) == 11
-    if name in ("initial", "anchored", "enrollment", "recovery"):
+    if name in ("initial", "anchored", "example", "enrollment", "recovery"):
         emit(name + "_wire", [nonce, verifier, 0, len(message), *message, poseidon([verifier, 0, 11, *message])])
     return s, block
 
@@ -307,18 +318,20 @@ if __name__ == "__main__":
     OUT.mkdir(exist_ok=True)
     emit("modulus", limbs(N))
     emit("other_modulus", limbs(OTHER_N))
+    emit("example_modulus", limbs(EXAMPLE_KEY[0]))
     for name in ("leading_zero_nonce", "pepper_nonce", "unused_claim", "same_bucket",
                  "utf8_display_name", "number_forms"):
         vector(name, 0)
     initial_signature, initial_block = vector("initial", 0)
     vector("reordered", 0, reverse=True)
-    vector("anchored", 29)
+    vector("anchored", 29, iss=LEGACY_ISS)
+    vector("example", 0, iss=EXAMPLE_ISS, key=EXAMPLE_KEY)
     vector("bad_padding", 0, corrupt_padding=True)
     first_key = stark_public_key(felt(b"PRIVATE_KEY"))
     vector("enrollment", 0, account=E2E_ACCOUNT, new_key=first_key, verifier=E2E_VERIFIER)
     # After the first installation: generation 1, recovery nonce 1, current key `first_key`.
     vector("recovery", E2E_ANCHOR, account=E2E_ACCOUNT, verifier=E2E_VERIFIER,
-           new_key=stark_public_key(felt(b"PRIVATE_KEY_2")), state=(1, 1, first_key))
+           new_key=stark_public_key(felt(b"PRIVATE_KEY_2")), state=(1, 1, first_key), iss=LEGACY_ISS)
     # RSA input checks, each isolated by an otherwise consistent witness for `initial`.
     # s + N: every reduction holds and the chain reaches the block, so only `s < n` can reject.
     emit("signature_above_modulus", rsa_hint(initial_signature + N, initial_block, N))
@@ -346,11 +359,10 @@ if __name__ == "__main__":
             obj["pad"] = ""
             obj["pad"] = "x" * (length - len(json.dumps(obj, separators=(",", ":"))))
             emit(f"{label}_{length}", byte_array(segment(obj)))
-    emit("packing", [poseidon([*byte_array(ISS.encode()), *byte_array(b"a"*length),
-                               *byte_array(b"123"), PEPPER]) for length in (30, 31, 32)])
+    emit("packing", [identity(ISS, aud=b"a"*length) for length in (30, 31, 32)])
     emit("identity_variants", [
-        poseidon([*byte_array(ISS.encode()), *byte_array(aud), *byte_array(sub), pepper])
-        for aud, sub, pepper in ((b"b"*31, b"123", 17), (b"a"*31, b"321", 17), (b"a"*31, b"123", 18))
+        identity(ISS, aud=b"b"*31), identity(ISS, sub=b"321"), identity(ISS, pepper=18),
+        identity(EXAMPLE_ISS),
     ])
     # Remove fixtures that an earlier run generated and this run no longer produces.
     manifest = OUT / ".generated"

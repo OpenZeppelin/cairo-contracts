@@ -1,6 +1,7 @@
+use openzeppelin_interfaces::oidc_recovery::{PendingRecovery, RecoveryState};
 use openzeppelin_interfaces::src9::OutsideExecution;
-use starknet::ClassHash;
 use starknet::account::Call;
+use starknet::{ClassHash, ContractAddress};
 
 /// Complete external interface for the upgradeable OIDC recovery account.
 #[starknet::interface]
@@ -52,17 +53,20 @@ pub trait OidcRecoveryAccountUpgradeableABI<TState> {
     fn recover_owner(
         ref self: TState, new_key: felt252, valid_until: u64, acceptance: Span<felt252>,
     );
-    /// Installs the named queued key within its inclusive window and current generation and epoch.
+    /// Installs the named queued key within its window if the replaced key and epoch still match.
     fn finalize_recovery(ref self: TState, new_key: felt252);
     /// Requires a self-call. Clears the queue and invalidates outstanding proof authorizations.
     fn cancel_recovery(ref self: TState);
+    /// Requires a self-call and a nonzero address. Invalidates outstanding proofs and queued
+    /// recovery before changing the verifier. Reverts if recovery is retired.
+    fn set_verifier(ref self: TState, new_verifier: ContractAddress);
     /// Requires a self-call. Permanently disables OIDC recovery and preserves the installed key.
     fn retire_recovery(ref self: TState);
-    /// Returns `(identity, generation, recovery_nonce, anchor_block)`.
-    fn recovery_state(self: @TState) -> (felt252, u64, u64, u64);
-    /// Returns `(new_key, ready_at, expires_at, epoch)`, all zero for an empty queue.
+    /// Returns the identity, current verifier and authorization state.
+    fn recovery_state(self: @TState) -> RecoveryState;
+    /// Returns the queued entry or all zeros for an empty queue.
     /// Expired and revoked entries remain visible until replaced or cleared.
-    fn pending_recovery(self: @TState) -> (felt252, u64, u64, u64);
+    fn pending_recovery(self: @TState) -> PendingRecovery;
 
     // IUpgradeable
     /// Replaces the class on an owner-authorized self-call after invalidating recovery proofs.

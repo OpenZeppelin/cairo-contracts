@@ -95,9 +95,8 @@ fn test_second_consumed_member_is_rejected_with_the_profile_error() {
     // A second occurrence whose value fails a check made while reading it reports that error.
     rejects(p, false, with_extra(",\"azp\":\"a\",\"azp\":1"), 'BAD_AZP');
     rejects(p, false, with_extra(",\"sub\":{}"), 'NOT_FLAT');
-    // A value that would fail only after parsing, such as an unknown issuer, reports the
-    // repetition.
-    rejects(p, false, with_extra(",\"iss\":\"evil.example\""), 'BAD_PAYLOAD');
+    // Issuer validation follows parsing, so a duplicate takes precedence over an empty issuer.
+    rejects(p, false, with_extra(",\"iss\":\"\""), 'BAD_PAYLOAD');
 }
 
 #[test]
@@ -130,7 +129,7 @@ fn test_nested_members_named_like_claims_are_not_consumed() {
 }
 
 #[test]
-fn test_header_and_claim_bounds_and_both_issuers() {
+fn test_header_and_claim_bounds_and_google_spellings() {
     let kid = repeat(107, 128);
     assert_eq!(
         parse_header(
@@ -142,6 +141,7 @@ fn test_header_and_claim_bounds_and_both_issuers() {
     let sub = repeat(115, 255);
     let short = ids("accounts.google.com", aud.clone(), sub.clone());
     let long = ids("https://accounts.google.com", aud, sub);
+    assert_eq!(short.iss, long.iss);
     assert_eq!(identity(@short, 17), identity(@long, 17));
     assert_eq!(
         parse_payload(
@@ -364,12 +364,18 @@ fn test_consumed_claims_and_required_fields() {
     rejects(p, false, "{\"sub\":[]}", 'NOT_FLAT');
     rejects(p, false, "{\"exp\":{}}", 'NOT_FLAT');
     rejects(p, true, "{\"alg\":\"RS256\",\"kid\":[]}", 'NOT_FLAT');
-    rejects(
-        p,
-        false,
-        "{\"iss\":\"other\",\"aud\":\"a\",\"sub\":\"s\",\"nonce\":\"n\",\"exp\":2,\"iat\":0}",
-        'UNKNOWN_ISSUER',
-    );
+}
+
+#[test]
+fn test_issuer_character_and_length_limits() {
+    assert_eq!(ids("!", "a", "s").iss, "!");
+    // Both endpoints of the allowed character range, with case preserved at 120 bytes.
+    let issuer = "!" + repeat('A', 118) + "~";
+    assert_eq!(ids(issuer.clone(), "a", "s").iss, issuer);
+    let p = probe();
+    for invalid in array!["", repeat('a', 121), "a b", repeat(0x7f, 1)] {
+        rejects(p, false, identity_json(invalid, "a", "s"), 'BAD_ISSUER');
+    }
 }
 
 #[test]

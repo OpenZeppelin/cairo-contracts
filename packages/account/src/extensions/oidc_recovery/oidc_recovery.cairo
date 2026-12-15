@@ -13,8 +13,9 @@
 /// key setters or mixin, or call AccountComponent's internal key setter from the host. Hosts
 /// must invalidate authorizations and emit Upgraded on every class replacement. Hosts may only
 /// change OIDC recovery storage through this component. Delegated authority must bind the
-/// generation and must never authorize owner management, retirement, or class replacement. On
-/// networks that allow transactions in block zero, the account must be activated after that block.
+/// generation and must never authorize owner management, verifier changes, retirement or class
+/// replacement. On networks that allow transactions in block zero, the account must be
+/// activated after that block.
 #[starknet::component]
 pub mod OidcRecoveryComponent {
     use core::num::traits::Zero;
@@ -22,7 +23,7 @@ pub mod OidcRecoveryComponent {
     use openzeppelin_interfaces::accounts::{IPublicKey, IPublicKeyCamel};
     use openzeppelin_interfaces::oidc_recovery::{
         IOIDC_RECOVERY_ID, IOidcRecovery, IOidcRecoveryVerifierDispatcher,
-        IOidcRecoveryVerifierDispatcherTrait,
+        IOidcRecoveryVerifierDispatcherTrait, PendingRecovery, RecoveryState,
     };
     use openzeppelin_introspection::src5::SRC5Component;
     use openzeppelin_introspection::src5::SRC5Component::InternalTrait as SRC5InternalTrait;
@@ -33,20 +34,19 @@ pub mod OidcRecoveryComponent {
         get_execution_info,
     };
     use crate::AccountComponent;
-    use crate::account::AccountComponent::{InternalTrait as AccountInternalTrait, OwnerRemoved};
+    use crate::account::AccountComponent::InternalTrait as AccountInternalTrait;
+    use crate::extensions::oidc_recovery::storage_utils::{PendingMetadata, RecoveryCounters};
     use crate::utils::is_valid_stark_signature;
 
     #[storage]
     pub struct Storage {
         // Preserve these storage member names and types across upgrades.
         pub OidcRecovery_identity: felt252,
-        pub OidcRecovery_generation: u64,
-        pub OidcRecovery_recovery_nonce: u64,
-        pub OidcRecovery_anchor_block: u64,
+        pub OidcRecovery_verifier: ContractAddress,
+        pub OidcRecovery_counters: RecoveryCounters,
         pub OidcRecovery_pending_key: felt252,
-        pub OidcRecovery_pending_ready_at: u64,
-        pub OidcRecovery_pending_generation: u64,
-        pub OidcRecovery_pending_epoch: u64,
+        pub OidcRecovery_replaced_key: felt252,
+        pub OidcRecovery_pending_metadata: PendingMetadata,
     }
 
     #[event]
@@ -55,6 +55,8 @@ pub mod OidcRecoveryComponent {
         OidcOwnerRecovered: OidcOwnerRecovered,
         OidcRecoveryQueued: OidcRecoveryQueued,
         OidcRecoveryCanceled: OidcRecoveryCanceled,
+        OidcRecoveryInvalidated: OidcRecoveryInvalidated,
+        OidcVerifierChanged: OidcVerifierChanged,
         OidcRecoveryRetired: OidcRecoveryRetired,
     }
 
@@ -76,7 +78,24 @@ pub mod OidcRecoveryComponent {
 
     /// A pending recovery was cleared before finalization.
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
-    pub struct OidcRecoveryCanceled {}
+    pub struct OidcRecoveryCanceled {
+        #[key]
+        pub new_key: felt252,
+    }
+
+    /// The recovery nonce advanced outside `recover_owner`, invalidating earlier proofs.
+    #[derive(Drop, Debug, PartialEq, starknet::Event)]
+    pub struct OidcRecoveryInvalidated {
+        pub recovery_nonce: u64,
+        pub anchor_block: u64,
+    }
+
+    /// The owner selected the verifier for subsequent proofs and epoch checks.
+    #[derive(Drop, Debug, PartialEq, starknet::Event)]
+    pub struct OidcVerifierChanged {
+        #[key]
+        pub new_verifier: ContractAddress,
+    }
 
     /// The owner permanently disabled recovery for this identity.
     #[derive(Drop, Debug, PartialEq, starknet::Event)]
@@ -84,6 +103,7 @@ pub mod OidcRecoveryComponent {
 
     pub mod Errors {
         pub const INVALID_IDENTITY: felt252 = 'OidcRecovery: invalid identity';
+        pub const INVALID_VERIFIER: felt252 = 'OidcRecovery: invalid verifier';
         pub const RECOVERY_RETIRED: felt252 = 'OidcRecovery: retired';
         pub const INVALID_NEW_KEY: felt252 = 'OidcRecovery: invalid new key';
         pub const NO_PROOF_FACTS: felt252 = 'OidcRecovery: no proof facts';
@@ -104,11 +124,9 @@ pub mod OidcRecoveryComponent {
 
     const MAX_CONFIG_SECONDS: u64 = 0x100000000;
 
-    /// The fixed verifier address, the delay and finalization window in seconds, and the maximum
-    /// proof age in blocks. A zero delay enables immediate recovery.
+    /// The delay and finalization window in seconds and the maximum proof age in blocks.
+    /// A zero delay enables immediate recovery.
     pub trait ImmutableConfig {
-        /// Verifier that emitted the recovery message and supplies the current epoch.
-        const VERIFIER: ContractAddress;
         /// Seconds to wait before replacing an installed owner.
         const RECOVERY_DELAY: u64;
         /// Seconds after readiness during which anyone can finalize, including both endpoints.
@@ -116,12 +134,10 @@ pub mod OidcRecoveryComponent {
         /// Maximum age of the authenticated base block, inclusive.
         const MAX_PROOF_AGE_BLOCKS: u64;
 
-        /// Requires a nonzero verifier address, a delay at most 2^32 seconds, a finalization
-        /// window of 1 to 2^32 seconds, and a maximum proof age of at least ten blocks. These are
-        /// only what the check rejects: size the window and the proof age for the target
-        /// network's block cadence, proving time and submission latency.
+        /// Requires a delay of at most 2^32 seconds, a finalization window of 1 to 2^32
+        /// seconds and a maximum proof age of at least ten blocks. Size the window and proof
+        /// age for the target network's block cadence, proving time and submission latency.
         fn validate() {
-            assert(!Self::VERIFIER.is_zero(), Errors::INVALID_CONFIG);
             assert(Self::RECOVERY_DELAY <= MAX_CONFIG_SECONDS, Errors::INVALID_CONFIG);
             assert(
                 0 < Self::FINALIZE_WINDOW && Self::FINALIZE_WINDOW <= MAX_CONFIG_SECONDS,
@@ -130,6 +146,15 @@ pub mod OidcRecoveryComponent {
             // The protocol only admits base blocks at least ten blocks behind.
             assert(Self::MAX_PROOF_AGE_BLOCKS >= 10, Errors::INVALID_CONFIG);
         }
+    }
+
+    #[derive(Copy, Drop)]
+    struct RecoveryRequest {
+        current_key: felt252,
+        new_key: felt252,
+        anchor: felt252,
+        valid_until: u64,
+        epoch: u64,
     }
 
     #[derive(Drop, Serde)]
@@ -160,106 +185,13 @@ pub mod OidcRecoveryComponent {
             valid_until: u64,
             acceptance: Span<felt252>,
         ) {
-            // Use the live epoch. Make the sole external call before reading state.
-            let verifier = IOidcRecoveryVerifierDispatcher {
-                contract_address: Immutable::VERIFIER,
-            };
-            let epoch = verifier.revocation_epoch();
-
-            let (identity, generation, recovery_nonce, anchor_block) = self.recovery_state();
-            let current_key = self.current_key();
-            // Resolve the latest anchor even when a later recovery check would fail.
-            let anchor = resolve_anchor(anchor_block);
-            assert(identity != 0, Errors::RECOVERY_RETIRED);
-            assert_valid_new_key(current_key, new_key);
-
-            // Reconstruct the V1 message from live state and check the whole envelope.
-            let tx_info = get_execution_info().unbox().tx_info.unbox();
-            let mut proof_facts = tx_info.proof_facts;
-            assert(!proof_facts.is_empty(), Errors::NO_PROOF_FACTS);
-            let facts: ProofFacts = Serde::deserialize(ref proof_facts)
-                .expect(Errors::MALFORMED_PROOF_FACTS);
-            assert(
-                proof_facts.is_empty()
-                    && facts.program_variant == 'VIRTUAL_SNOS'
-                    && facts.output_version == 'VIRTUAL_SNOS0',
-                Errors::MALFORMED_PROOF_FACTS,
-            );
-            let chain_id = tx_info.chain_id;
-            let account = get_contract_address().into();
-            let expected_fact = poseidon_hash_span(
-                array![
-                    Immutable::VERIFIER.into(), 0, 11, 'OZ_OIDC_REC_V1', chain_id, account,
-                    identity, generation.into(), recovery_nonce.into(), current_key, new_key,
-                    anchor, valid_until.into(), epoch.into(),
-                ]
-                    .span(),
-            );
-            assert(has_message_hash(facts.message_hashes, expected_fact), Errors::FACT_MISMATCH);
-
-            // The expiry is exclusive and the upper age bound is inclusive.
-            let now = get_block_timestamp();
-            assert(now < valid_until, Errors::TOKEN_EXPIRED);
-            let current_block = get_block_number();
-            assert(
-                facts.base_block <= current_block && current_block
-                    - facts.base_block <= Immutable::MAX_PROOF_AGE_BLOCKS,
-                Errors::PROOF_TOO_OLD,
-            );
-            // Require possession of the proposed signer in the recovery signing domain.
-            let digest = poseidon_hash_span(
-                array![
-                    'OZ_OIDC_ACCEPT_V1', chain_id, account, generation.into(),
-                    recovery_nonce.into(), current_key, new_key,
-                ]
-                    .span(),
-            );
-            assert(
-                is_valid_stark_signature(digest, new_key, acceptance), Errors::INVALID_ACCEPTANCE,
-            );
-
-            // Consume once. A replacement gets a full delay and fresh epoch.
-            self._invalidate_authorizations();
-            if current_key == 0 || Immutable::RECOVERY_DELAY == 0 {
-                let new_generation = self._rotate_owner(new_key);
-                self.emit(OidcOwnerRecovered { new_key, generation: new_generation });
-            } else {
-                let ready_at = now + Immutable::RECOVERY_DELAY;
-                // Check the derived expiry before committing any pending entry.
-                let _expires_at = ready_at + Immutable::FINALIZE_WINDOW;
-                self.OidcRecovery_pending_key.write(new_key);
-                self.OidcRecovery_pending_ready_at.write(ready_at);
-                self.OidcRecovery_pending_generation.write(generation);
-                self.OidcRecovery_pending_epoch.write(epoch);
-                self.emit(OidcRecoveryQueued { new_key, ready_at });
-            }
+            self._recover_owner(new_key, valid_until, acceptance);
         }
 
-        /// Installs the named queued key within its inclusive window while its registry epoch
-        /// and owner generation are current.
+        /// Installs the queued key within its inclusive window while the verifier epoch
+        /// and the key being replaced are current.
         fn finalize_recovery(ref self: ComponentState<TContractState>, new_key: felt252) {
-            // Make the sole external call before reading any account state.
-            let verifier = IOidcRecoveryVerifierDispatcher {
-                contract_address: Immutable::VERIFIER,
-            };
-            let epoch = verifier.revocation_epoch();
-
-            // Check the entry, epoch, generation, and time in that order.
-            let pending_key = self.OidcRecovery_pending_key.read();
-            assert(pending_key != 0 && pending_key == new_key, Errors::NO_PENDING_RECOVERY);
-            assert(epoch == self.OidcRecovery_pending_epoch.read(), Errors::REVOKED_SINCE_QUEUED);
-            let generation = self.OidcRecovery_generation.read();
-            assert(
-                self.OidcRecovery_pending_generation.read() == generation,
-                Errors::STALE_PENDING_RECOVERY,
-            );
-            let ready_at = self.OidcRecovery_pending_ready_at.read();
-            let now = get_block_timestamp();
-            assert(ready_at <= now, Errors::RECOVERY_NOT_READY);
-            assert(now <= ready_at + Immutable::FINALIZE_WINDOW, Errors::RECOVERY_EXPIRED);
-            self.clear_pending();
-            let new_generation = self._rotate_owner(new_key);
-            self.emit(OidcOwnerRecovered { new_key, generation: new_generation });
+            self._finalize_recovery(new_key);
         }
 
         /// Requires a self-call. Invalidates outstanding recovery authorizations even when
@@ -267,45 +199,51 @@ pub mod OidcRecoveryComponent {
         fn cancel_recovery(ref self: ComponentState<TContractState>) {
             let account = get_dep_component!(@self, Account);
             account.assert_only_self();
-            // Invalidate immediately, even if the queue is empty.
             self._invalidate_authorizations();
         }
 
-        /// Requires a self-call. Permanently disables OIDC recovery while preserving the
-        /// installed key. Reverts if recovery is already retired.
+        /// Requires a self-call. Invalidates existing authorizations before switching verifiers.
+        fn set_verifier(ref self: ComponentState<TContractState>, new_verifier: ContractAddress) {
+            let account = get_dep_component!(@self, Account);
+            account.assert_only_self();
+            self._set_verifier(new_verifier);
+        }
+
+        /// Requires a self-call. Permanently disables recovery, preserving the installed key.
         fn retire_recovery(ref self: ComponentState<TContractState>) {
             let account = get_dep_component!(@self, Account);
             account.assert_only_self();
-            assert(self.OidcRecovery_identity.read() != 0, Errors::RECOVERY_RETIRED);
-            self._invalidate_authorizations();
-            self.OidcRecovery_identity.write(0);
-            self.emit(OidcRecoveryRetired {});
+            self._retire_recovery();
         }
 
-        /// Returns the identity, generation, recovery nonce and anchor block.
-        fn recovery_state(self: @ComponentState<TContractState>) -> (felt252, u64, u64, u64) {
-            (
-                self.OidcRecovery_identity.read(),
-                self.OidcRecovery_generation.read(),
-                self.OidcRecovery_recovery_nonce.read(),
-                self.OidcRecovery_anchor_block.read(),
-            )
-        }
-
-        /// Returns the stored queue entry, including ones past expiry or under an outdated epoch.
-        fn pending_recovery(self: @ComponentState<TContractState>) -> (felt252, u64, u64, u64) {
-            // The empty queue is all zero. Compute the expiry only for a stored entry.
-            let pending_key = self.OidcRecovery_pending_key.read();
-            if pending_key == 0 {
-                return (0, 0, 0, 0);
+        /// Returns the enrolled identity, live verifier, generation, nonce and anchor block.
+        fn recovery_state(self: @ComponentState<TContractState>) -> RecoveryState {
+            let RecoveryCounters {
+                generation, recovery_nonce, anchor_block,
+            } = self.OidcRecovery_counters.read();
+            RecoveryState {
+                identity: self.OidcRecovery_identity.read(),
+                verifier: self.OidcRecovery_verifier.read(),
+                generation,
+                recovery_nonce,
+                anchor_block,
             }
-            let ready_at = self.OidcRecovery_pending_ready_at.read();
-            (
-                pending_key,
+        }
+
+        /// Returns all zeros for an empty queue. Expired and revoked entries remain visible.
+        fn pending_recovery(self: @ComponentState<TContractState>) -> PendingRecovery {
+            let new_key = self.OidcRecovery_pending_key.read();
+            if new_key == 0 {
+                return Default::default();
+            }
+            let PendingMetadata { ready_at, epoch } = self.OidcRecovery_pending_metadata.read();
+            PendingRecovery {
+                new_key,
+                replaced_key: self.OidcRecovery_replaced_key.read(),
                 ready_at,
-                ready_at + Immutable::FINALIZE_WINDOW,
-                self.OidcRecovery_pending_epoch.read(),
-            )
+                expires_at: ready_at + Immutable::FINALIZE_WINDOW,
+                epoch,
+            }
         }
     }
 
@@ -315,6 +253,7 @@ pub mod OidcRecoveryComponent {
         +HasComponent<TContractState>,
         impl Account: AccountComponent::HasComponent<TContractState>,
         +SRC5Component::HasComponent<TContractState>,
+        impl Immutable: ImmutableConfig,
         +Drop<TContractState>,
     > of IPublicKey<ComponentState<TContractState>> {
         /// Returns the current owner key.
@@ -344,6 +283,7 @@ pub mod OidcRecoveryComponent {
         +HasComponent<TContractState>,
         +AccountComponent::HasComponent<TContractState>,
         +SRC5Component::HasComponent<TContractState>,
+        impl Immutable: ImmutableConfig,
         +Drop<TContractState>,
     > of IPublicKeyCamel<ComponentState<TContractState>> {
         /// Returns the current owner key.
@@ -376,18 +316,23 @@ pub mod OidcRecoveryComponent {
         ///
         /// - The identity, recovery nonce and owner generation are all zero, so the component was
         ///   never enrolled, retired or rotated. Retirement always advances the nonce.
-        /// - `identity` is nonzero.
+        /// - `identity` and `verifier` are nonzero.
         /// - The immutable configuration is valid.
-        fn initializer(ref self: ComponentState<TContractState>, identity: felt252) {
+        fn initializer(
+            ref self: ComponentState<TContractState>, identity: felt252, verifier: ContractAddress,
+        ) {
+            let counters = self.OidcRecovery_counters.read();
             assert(
                 self.OidcRecovery_identity.read() == 0
-                    && self.OidcRecovery_recovery_nonce.read() == 0
-                    && self.OidcRecovery_generation.read() == 0,
+                    && counters.recovery_nonce == 0
+                    && counters.generation == 0,
                 Errors::ALREADY_INITIALIZED,
             );
             assert(identity != 0, Errors::INVALID_IDENTITY);
+            assert(!verifier.is_zero(), Errors::INVALID_VERIFIER);
             Immutable::validate();
             self.OidcRecovery_identity.write(identity);
+            self.OidcRecovery_verifier.write(verifier);
             let mut src5 = get_dep_component_mut!(ref self, SRC5);
             src5.register_interface(IOIDC_RECOVERY_ID);
         }
@@ -399,30 +344,97 @@ pub mod OidcRecoveryComponent {
         +HasComponent<TContractState>,
         impl Account: AccountComponent::HasComponent<TContractState>,
         +SRC5Component::HasComponent<TContractState>,
+        impl Immutable: ImmutableConfig,
         +Drop<TContractState>,
     > of InternalTrait<TContractState> {
+        /// Checks the live epoch and anchor before accepting a proof and consuming its nonce.
+        /// Anyone may relay a valid proof with the proposed signer's acceptance.
+        fn _recover_owner(
+            ref self: ComponentState<TContractState>,
+            new_key: felt252,
+            valid_until: u64,
+            acceptance: Span<felt252>,
+        ) {
+            let epoch = self.revocation_epoch();
+            let state = self.recovery_state();
+            let current_key = self.current_key();
+            // Resolve the latest anchor even when a later recovery check would fail.
+            let anchor = resolve_anchor(state.anchor_block);
+            assert(state.identity != 0, Errors::RECOVERY_RETIRED);
+            assert_valid_new_key(current_key, new_key);
+            let request = RecoveryRequest { current_key, new_key, anchor, valid_until, epoch };
+            assert_valid_proof::<Immutable>(state, request, acceptance);
+
+            self.advance_recovery_nonce();
+            if current_key == 0 || Immutable::RECOVERY_DELAY == 0 {
+                let generation = self._rotate_owner(new_key);
+                self.emit(OidcOwnerRecovered { new_key, generation });
+            } else {
+                self.queue_recovery(new_key, current_key, epoch);
+            }
+        }
+
+        /// Installs the named replacement if its epoch, incumbent key and time window still match.
+        /// Anyone may finalize. A successful finalization consumes the entry without canceling it.
+        fn _finalize_recovery(ref self: ComponentState<TContractState>, new_key: felt252) {
+            let epoch = self.revocation_epoch();
+            let pending_key = self.OidcRecovery_pending_key.read();
+            assert(pending_key != 0 && pending_key == new_key, Errors::NO_PENDING_RECOVERY);
+            let pending = self.OidcRecovery_pending_metadata.read();
+            assert(epoch == pending.epoch, Errors::REVOKED_SINCE_QUEUED);
+            assert(
+                self.OidcRecovery_replaced_key.read() == self.current_key(),
+                Errors::STALE_PENDING_RECOVERY,
+            );
+            let ready_at = pending.ready_at;
+            let now = get_block_timestamp();
+            assert(ready_at <= now, Errors::RECOVERY_NOT_READY);
+            assert(now <= ready_at + Immutable::FINALIZE_WINDOW, Errors::RECOVERY_EXPIRED);
+            self.clear_pending();
+            let generation = self._rotate_owner(new_key);
+            self.emit(OidcOwnerRecovered { new_key, generation });
+        }
+
+        /// Changes the verifier for an active enrollment and emits `OidcVerifierChanged`.
+        /// The caller must authorize the change. The new verifier must be nonzero.
+        fn _set_verifier(ref self: ComponentState<TContractState>, new_verifier: ContractAddress) {
+            assert(self.OidcRecovery_identity.read() != 0, Errors::RECOVERY_RETIRED);
+            assert(!new_verifier.is_zero(), Errors::INVALID_VERIFIER);
+            self._invalidate_authorizations();
+            self.OidcRecovery_verifier.write(new_verifier);
+            self.emit(OidcVerifierChanged { new_verifier });
+        }
+
+        /// Permanently disables active recovery and emits `OidcRecoveryRetired`.
+        /// The caller must authorize retirement.
+        fn _retire_recovery(ref self: ComponentState<TContractState>) {
+            assert(self.OidcRecovery_identity.read() != 0, Errors::RECOVERY_RETIRED);
+            self._invalidate_authorizations();
+            self.OidcRecovery_identity.write(0);
+            self.emit(OidcRecoveryRetired {});
+        }
+
         /// Installs a distinct, nonzero key. The caller must authorize and validate the change.
         /// Clears any pending recovery before emitting the signer events. Returns the new
         /// generation.
         fn _rotate_owner(ref self: ComponentState<TContractState>, new_key: felt252) -> u64 {
             self.cancel_pending();
+            let current_key = self.current_key();
             let mut account = get_dep_component_mut!(ref self, Account);
-            let old = account.Account_public_key.read();
-            account.emit(OwnerRemoved { removed_owner_guid: old });
-            account._set_public_key(new_key);
-            let new_generation = self.OidcRecovery_generation.read() + 1;
-            self.OidcRecovery_generation.write(new_generation);
-            self.OidcRecovery_anchor_block.write(get_block_number());
-            new_generation
+            account._replace_public_key(current_key, new_key);
+            let mut counters = self.OidcRecovery_counters.read();
+            counters.generation += 1;
+            counters.anchor_block = get_block_number();
+            self.OidcRecovery_counters.write(counters);
+            counters.generation
         }
 
-        /// Clears pending recovery and advances the nonce and anchor. The caller must authorize
-        /// this operation, including when using it before replacing the class.
+        /// Emits `OidcRecoveryCanceled` for any pending entry, then advances the nonce and
+        /// anchor and emits `OidcRecoveryInvalidated`. The caller must authorize this operation,
+        /// including when using it before replacing the class.
         fn _invalidate_authorizations(ref self: ComponentState<TContractState>) {
-            // Even with no pending entry, consume one recovery nonce.
-            self.cancel_pending();
-            self.OidcRecovery_recovery_nonce.write(self.OidcRecovery_recovery_nonce.read() + 1);
-            self.OidcRecovery_anchor_block.write(get_block_number());
+            let (recovery_nonce, anchor_block) = self.advance_recovery_nonce();
+            self.emit(OidcRecoveryInvalidated { recovery_nonce, anchor_block });
         }
     }
 
@@ -440,22 +452,116 @@ pub mod OidcRecoveryComponent {
     }
 
     #[generate_trait]
-    impl PendingImpl<
-        TContractState, +HasComponent<TContractState>, +Drop<TContractState>,
-    > of PendingTrait<TContractState> {
+    pub(crate) impl RecoveryImpl<
+        TContractState,
+        +HasComponent<TContractState>,
+        impl Immutable: ImmutableConfig,
+        +Drop<TContractState>,
+    > of RecoveryTrait<TContractState> {
+        // Read the epoch before any other checks or writes. Only the verifier address is
+        // needed before the external call.
+        fn revocation_epoch(self: @ComponentState<TContractState>) -> u64 {
+            IOidcRecoveryVerifierDispatcher { contract_address: self.OidcRecovery_verifier.read() }
+                .revocation_epoch()
+        }
+
+        // Consume one nonce even when the queue is empty. The caller emits the transition event.
+        fn advance_recovery_nonce(ref self: ComponentState<TContractState>) -> (u64, u64) {
+            self.cancel_pending();
+            let mut counters = self.OidcRecovery_counters.read();
+            counters.recovery_nonce += 1;
+            counters.anchor_block = get_block_number();
+            self.OidcRecovery_counters.write(counters);
+            (counters.recovery_nonce, counters.anchor_block)
+        }
+
+        // The proof has already been consumed. Give each replacement a full delay and
+        // check that both endpoints fit before writing any part of the new entry.
+        fn queue_recovery(
+            ref self: ComponentState<TContractState>,
+            new_key: felt252,
+            replaced_key: felt252,
+            epoch: u64,
+        ) {
+            let ready_at = get_block_timestamp() + Immutable::RECOVERY_DELAY;
+            let _expires_at = ready_at + Immutable::FINALIZE_WINDOW;
+            self.OidcRecovery_pending_key.write(new_key);
+            self.OidcRecovery_replaced_key.write(replaced_key);
+            self.OidcRecovery_pending_metadata.write(PendingMetadata { ready_at, epoch });
+            self.emit(OidcRecoveryQueued { new_key, ready_at });
+        }
+
         fn cancel_pending(ref self: ComponentState<TContractState>) {
-            if self.OidcRecovery_pending_key.read() != 0 {
+            let new_key = self.OidcRecovery_pending_key.read();
+            if new_key != 0 {
                 self.clear_pending();
-                self.emit(OidcRecoveryCanceled {});
+                self.emit(OidcRecoveryCanceled { new_key });
             }
         }
 
         fn clear_pending(ref self: ComponentState<TContractState>) {
             self.OidcRecovery_pending_key.write(0);
-            self.OidcRecovery_pending_ready_at.write(0);
-            self.OidcRecovery_pending_generation.write(0);
-            self.OidcRecovery_pending_epoch.write(0);
+            self.OidcRecovery_replaced_key.write(0);
+            self.OidcRecovery_pending_metadata.write(Default::default());
         }
+    }
+
+    // Check the envelope, message, expiry, proof age and new-key acceptance in that order.
+    fn assert_valid_proof<impl Immutable: ImmutableConfig>(
+        state: RecoveryState, request: RecoveryRequest, acceptance: Span<felt252>,
+    ) {
+        let tx_info = get_execution_info().unbox().tx_info.unbox();
+        let facts = parse_proof_facts(tx_info.proof_facts);
+        let chain_id = tx_info.chain_id;
+        let account = get_contract_address().into();
+        let expected = expected_fact(state, request, chain_id, account);
+        assert(has_message_hash(facts.message_hashes, expected), Errors::FACT_MISMATCH);
+        assert(get_block_timestamp() < request.valid_until, Errors::TOKEN_EXPIRED);
+        let current_block = get_block_number();
+        assert(
+            facts.base_block <= current_block && current_block
+                - facts.base_block <= Immutable::MAX_PROOF_AGE_BLOCKS,
+            Errors::PROOF_TOO_OLD,
+        );
+        let digest = poseidon_hash_span(
+            array![
+                'OZ_OIDC_ACCEPT_V1', chain_id, account, state.generation.into(),
+                state.recovery_nonce.into(), request.current_key, request.new_key,
+            ]
+                .span(),
+        );
+        assert(
+            is_valid_stark_signature(digest, request.new_key, acceptance),
+            Errors::INVALID_ACCEPTANCE,
+        );
+    }
+
+    fn parse_proof_facts(mut proof_facts: Span<felt252>) -> ProofFacts {
+        assert(!proof_facts.is_empty(), Errors::NO_PROOF_FACTS);
+        let facts: ProofFacts = Serde::deserialize(ref proof_facts)
+            .expect(Errors::MALFORMED_PROOF_FACTS);
+        assert(
+            proof_facts.is_empty()
+                && facts.program_variant == 'VIRTUAL_SNOS'
+                && facts.output_version == 'VIRTUAL_SNOS0',
+            Errors::MALFORMED_PROOF_FACTS,
+        );
+        facts
+    }
+
+    // Reconstruct the V1 message from live state, including the verifier as the sender.
+    fn expected_fact(
+        state: RecoveryState, request: RecoveryRequest, chain_id: felt252, account: felt252,
+    ) -> felt252 {
+        let RecoveryRequest { current_key, new_key, anchor, valid_until, epoch } = request;
+        poseidon_hash_span(
+            array![
+                state.verifier.into(), 0, 11, 'OZ_OIDC_REC_V1', chain_id, account, state.identity,
+                state.generation.into(), state.recovery_nonce.into(), current_key, new_key, anchor,
+                valid_until.into(), epoch.into(),
+            ]
+                .span(),
+        )
     }
 
     fn assert_valid_new_key(current_key: felt252, new_key: felt252) {

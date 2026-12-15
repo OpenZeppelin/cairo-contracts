@@ -6,6 +6,9 @@ use crate::encoding::{Errors as EncodingErrors, validate_utf8};
 
 /// Decoded length bound of the `kid` header member, in bytes.
 const MAX_KID_LEN: usize = 128;
+/// Allows an HTTPS issuer with a tenant UUID and versioned path while bounding the bytes
+/// copied into the registry lookup and identity hash.
+const MAX_ISS_LEN: usize = 120;
 /// Decoded length bound of the `aud` claim, in bytes.
 const MAX_AUD_LEN: usize = 512;
 /// Decoded length bound of the `sub` claim, in bytes.
@@ -16,7 +19,7 @@ const MAX_DEPTH: u32 = 4;
 pub mod Errors {
     pub const BAD_HEADER: felt252 = 'BAD_HEADER';
     pub const MISSING_CLAIM: felt252 = 'MISSING_CLAIM';
-    pub const UNKNOWN_ISSUER: felt252 = 'UNKNOWN_ISSUER';
+    pub const BAD_ISSUER: felt252 = 'BAD_ISSUER';
     pub const BAD_PAYLOAD: felt252 = 'BAD_PAYLOAD';
     pub const BAD_NBF: felt252 = 'BAD_NBF';
     pub const NOT_FLAT: felt252 = 'NOT_FLAT';
@@ -52,15 +55,27 @@ struct Members {
 /// The payload claims the verifier uses after parsing.
 #[derive(Drop)]
 pub(crate) struct Claims {
+    /// Normalized issuer for both the registry lookup and the identity hash.
+    pub iss: ByteArray,
     pub aud: ByteArray,
     pub sub: ByteArray,
     pub nonce: ByteArray,
     pub exp: u64,
 }
 
-/// The issuer string used for the identity and the registry lookup.
-pub(crate) fn canonical_issuer() -> ByteArray {
-    "https://accounts.google.com"
+/// Maps Google's legacy issuer to its HTTPS spelling and preserves every other issuer verbatim.
+fn normalize_issuer(input: Span<u8>) -> ByteArray {
+    assert(!input.is_empty() && input.len() <= MAX_ISS_LEN, Errors::BAD_ISSUER);
+    let mut iss: ByteArray = "";
+    for byte in input {
+        assert(*byte >= 0x21 && *byte <= 0x7e, Errors::BAD_ISSUER);
+        iss.append_byte(*byte);
+    }
+    if iss == "accounts.google.com" {
+        "https://accounts.google.com"
+    } else {
+        iss
+    }
 }
 
 /// Parses a decoded protected header and returns its `kid`.
@@ -82,14 +97,14 @@ pub(crate) fn parse_header(bytes: Span<u8>) -> ByteArray {
 ///
 /// `iss`, `aud`, `sub`, `nonce`, `exp` and `iat` are required; `azp` and `nbf` are optional. Each
 /// consumed claim appears at most once, at the top level, as an unescaped string or an unsigned
-/// decimal `u64`. `iss` is one of the two Google spellings, `aud` (at most 512 bytes) and `sub` (at
-/// most 255 bytes) are nonempty printable ASCII, `azp` is nonempty printable ASCII, `iat < exp`
-/// and `nbf <= iat`. Any other member, top-level or nested and including one whose name repeats, is
-/// skipped as validated JSON: nothing skipped is read, so the cost stays linear in the payload.
+/// decimal `u64`. `iss` is 1 to 120 bytes of printable ASCII without spaces. The registry decides
+/// which issuers have active keys. `aud` (at most 512 bytes), `sub` (at most 255 bytes) and `azp`
+/// are nonempty printable ASCII. Timestamps satisfy `iat < exp` and `nbf <= iat`. Any other member,
+/// top-level or nested and including one whose name repeats, is skipped as validated JSON.
+/// Nothing skipped is read, so the cost stays linear in the payload.
 pub(crate) fn parse_payload(bytes: Span<u8>) -> Claims {
     let m = parse(bytes, Profile::Payload);
-    let iss = to_bytes(m.iss.expect(Errors::MISSING_CLAIM));
-    assert(iss == canonical_issuer() || iss == "accounts.google.com", Errors::UNKNOWN_ISSUER);
+    let iss = normalize_issuer(m.iss.expect(Errors::MISSING_CLAIM));
     let aud = m.aud.expect(Errors::MISSING_CLAIM);
     let sub = m.sub.expect(Errors::MISSING_CLAIM);
     assert(aud.len() <= MAX_AUD_LEN && sub.len() <= MAX_SUB_LEN, EncodingErrors::BOUND_EXCEEDED);
@@ -102,6 +117,7 @@ pub(crate) fn parse_payload(bytes: Span<u8>) -> Claims {
         assert(nbf <= iat, Errors::BAD_NBF);
     }
     Claims {
+        iss,
         aud: to_bytes(aud),
         sub: to_bytes(sub),
         nonce: to_bytes(m.nonce.expect(Errors::MISSING_CLAIM)),

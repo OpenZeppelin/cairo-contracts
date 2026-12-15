@@ -50,6 +50,7 @@ name = "openzeppelin_account_unittest"
 build-external-contracts = [
     "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryVerifierMock",
     "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryMock",
+    "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryMixinMock",
     "openzeppelin_test_common::mocks::account::DualCaseAccountMock",
     "openzeppelin_test_common::mocks::account::DualCaseEthAccountMock",
     "openzeppelin_test_common::mocks::multisig_account::MultisigAccountMock",

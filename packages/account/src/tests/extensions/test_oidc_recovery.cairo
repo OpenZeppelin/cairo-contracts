@@ -6,9 +6,10 @@ use openzeppelin_interfaces::oidc_recovery::{IOidcRecoveryDispatcher, IOidcRecov
 use openzeppelin_test_common::account::get_accept_ownership_signature;
 use openzeppelin_test_common::mocks::oidc_recovery::MOCK_VERIFIER;
 use openzeppelin_test_common::oidc_recovery::{
-    CHAIN_ID, IDENTITY, PROOF_VERSION, RecoveryMessage, RecoveryMessageTrait,
+    CHAIN_ID, EMPTY_QUEUE, IDENTITY, PROOF_VERSION, RecoveryMessage, RecoveryMessageTrait,
     VIRTUAL_OS_CONFIG_HASH, VIRTUAL_OS_PROGRAM_HASH, assert_events, assert_rejected, block_hash,
-    call, deploy_verifier, message_for, owner_added, owner_removed, proof_facts, recovered,
+    call, deploy_verifier, expected_state, invalidated, message_for, owner_added, owner_removed,
+    proof_facts, recovered, store_counters,
 };
 use openzeppelin_testing::constants::stark::{KEY_PAIR, KEY_PAIR_2};
 use openzeppelin_testing::constants::{ALICE, BOB};
@@ -17,7 +18,7 @@ use openzeppelin_testing::{EventSpyQueue, declare_and_deploy_at, spy_events};
 use snforge_std::{
     start_cheat_block_hash, start_cheat_block_number_global, start_cheat_block_timestamp_global,
     start_cheat_caller_address, start_cheat_chain_id_global, start_cheat_proof_facts,
-    stop_cheat_caller_address, store,
+    stop_cheat_caller_address,
 };
 use starknet::account::Call;
 use starknet::syscalls::call_contract_syscall;
@@ -32,22 +33,14 @@ const ADDRESS: ContractAddress = 0x12345.try_into().unwrap();
 const EXPIRY: u64 = 900;
 
 impl Config<const DELAY: u64, const WINDOW: u64, const AGE: u64> of ImmutableConfig {
-    const VERIFIER: ContractAddress = MOCK_VERIFIER;
     const RECOVERY_DELAY: u64 = DELAY;
     const FINALIZE_WINDOW: u64 = WINDOW;
     const MAX_PROOF_AGE_BLOCKS: u64 = AGE;
 }
 
-impl ZeroVerifierConfig of ImmutableConfig {
-    const VERIFIER: ContractAddress = 0.try_into().unwrap();
-    const RECOVERY_DELAY: u64 = 0;
-    const FINALIZE_WINDOW: u64 = 1;
-    const MAX_PROOF_AGE_BLOCKS: u64 = 10;
-}
-
 fn setup() -> IOidcRecoveryDispatcher {
     deploy_verifier(MOCK_VERIFIER);
-    declare_and_deploy_at("OidcRecoveryMock", ADDRESS, array![IDENTITY]);
+    declare_and_deploy_at("OidcRecoveryMock", ADDRESS, array![IDENTITY, MOCK_VERIFIER.into()]);
     start_cheat_block_number_global(100);
     start_cheat_block_timestamp_global(100);
     start_cheat_chain_id_global(CHAIN_ID);
@@ -89,12 +82,6 @@ fn test_valid_config_boundaries() {
 
 #[test]
 #[should_panic(expected: 'OidcRecovery: invalid config')]
-fn test_config_rejects_zero_verifier() {
-    ZeroVerifierConfig::validate();
-}
-
-#[test]
-#[should_panic(expected: 'OidcRecovery: invalid config')]
 fn test_config_rejects_zero_window() {
     Config::<0, 0, 10>::validate();
 }
@@ -121,6 +108,7 @@ fn test_config_rejects_unusable_proof_age() {
 fn test_error_reasons_match_documented_strings() {
     // Wallets match these revert reasons, so a changed string must fail a test.
     assert_eq!(Errors::INVALID_IDENTITY, 'OidcRecovery: invalid identity');
+    assert_eq!(Errors::INVALID_VERIFIER, 'OidcRecovery: invalid verifier');
     assert_eq!(Errors::RECOVERY_RETIRED, 'OidcRecovery: retired');
     assert_eq!(Errors::INVALID_NEW_KEY, 'OidcRecovery: invalid new key');
     assert_eq!(Errors::NO_PROOF_FACTS, 'OidcRecovery: no proof facts');
@@ -172,7 +160,7 @@ fn test_independent_wire_and_acceptance_vectors() {
                 .span(),
         );
     assert_eq!(IPublicKeyDispatcher { contract_address: ADDRESS }.get_public_key(), second);
-    assert_eq!(account.recovery_state(), (IDENTITY, 2, 1, 100));
+    assert_eq!(account.recovery_state(), expected_state(2, 1, 100));
 }
 
 #[test]
@@ -203,7 +191,7 @@ fn test_proof_membership_after_invalid_envelopes() {
         start_cheat_proof_facts(ADDRESS, envelope);
         assert_rejected(submission, 'OidcRecovery: malformed facts');
     }
-    assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
+    assert_eq!(account.recovery_state(), expected_state(0, 0, 0));
 
     // Synthetic header, account-side only. The protocol admits only proof version `'PROOF1'` or
     // `'PROOF2'`, an allowlisted program hash and the virtual OS config hash. The account leaves
@@ -218,7 +206,7 @@ fn test_proof_membership_after_invalid_envelopes() {
             .span(),
     );
     account.recover_owner(message.new_key, EXPIRY, message.acceptance(key));
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
+    assert_eq!(account.recovery_state(), expected_state(1, 1, 100));
 }
 
 #[test]
@@ -251,7 +239,7 @@ fn test_relayer_can_submit_original_proof_after_fact_mismatches() {
     assert_rejected(
         other_message.as_call(other_message.acceptance(other_key)), 'OidcRecovery: fact mismatch',
     );
-    assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
+    assert_eq!(account.recovery_state(), expected_state(0, 0, 0));
     assert_events(ref spy, ADDRESS, array![].span());
 
     install_from_relayer(account, key, message, ALICE);
@@ -271,7 +259,7 @@ fn install_from_relayer(
 ) {
     start_cheat_caller_address(ADDRESS, relayer);
     message.recover(key, 90, block_hash(90));
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
+    assert_eq!(account.recovery_state(), expected_state(1, 1, 100));
 }
 
 #[test]
@@ -310,7 +298,7 @@ fn test_recovery_fault_order_and_proof_age_boundaries() {
     assert_eq!(account.pending_recovery(), pending);
     assert_eq!(signer.get_public_key(), owner);
     message.recover(key, 90, block_hash(90));
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
+    assert_eq!(account.recovery_state(), expected_state(1, 1, 100));
 }
 
 #[test]
@@ -355,8 +343,8 @@ fn test_invalid_acceptances_and_off_curve_key_preserve_ownerless_state() {
 }
 
 fn assert_no_install(account: IOidcRecoveryDispatcher, ref spy: EventSpyQueue) {
-    assert_eq!(account.recovery_state(), (IDENTITY, 0, 0, 0));
-    assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
+    assert_eq!(account.recovery_state(), expected_state(0, 0, 0));
+    assert_eq!(account.pending_recovery(), EMPTY_QUEUE);
     assert_eq!(IPublicKeyDispatcher { contract_address: ADDRESS }.get_public_key(), 0);
     assert_events(ref spy, ADDRESS, array![].span());
 }
@@ -384,7 +372,7 @@ fn test_manual_aliases_reject_invalid_keys_and_recovery_signature() {
         assert_rejected(call(ADDRESS, *setter, (owner, manual)), 'OidcRecovery: invalid new key');
         stop_cheat_caller_address(ADDRESS);
     }
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, 1, 100));
+    assert_eq!(account.recovery_state(), expected_state(1, 1, 100));
     assert_events(ref spy, ADDRESS, array![].span());
 }
 
@@ -414,8 +402,8 @@ fn test_immediate_recovery_and_same_block_rotation_back() {
     assert_rejected(call(ADDRESS, selector!("cancel_recovery"), ()), 'Account: unauthorized');
     assert_rejected(call(ADDRESS, selector!("retire_recovery"), ()), 'Account: unauthorized');
     message.recover(new_owner, 100, ANCHOR);
-    assert_eq!(account.recovery_state(), (IDENTITY, 2, 2, 110));
-    assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
+    assert_eq!(account.recovery_state(), expected_state(2, 2, 110));
+    assert_eq!(account.pending_recovery(), EMPTY_QUEUE);
     assert_events(
         ref spy,
         ADDRESS,
@@ -432,7 +420,7 @@ fn test_immediate_recovery_and_same_block_rotation_back() {
     let signature = get_accept_ownership_signature(ADDRESS, new_owner.public_key, old_owner);
     IPublicKeyCamelDispatcher { contract_address: ADDRESS }
         .setPublicKey(old_owner.public_key, signature);
-    assert_eq!(account.recovery_state(), (IDENTITY, 3, 2, 110));
+    assert_eq!(account.recovery_state(), expected_state(3, 2, 110));
     assert_events(
         ref spy,
         ADDRESS,
@@ -459,8 +447,12 @@ fn cancel_with_predicted_nonce() -> (IOidcRecoveryDispatcher, RecoveryMessage) {
 
 #[test]
 fn test_cancel_empty_queue() {
-    let (account, _) = cancel_with_predicted_nonce();
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, 2, 110));
+    let account = account_with_mature_anchor();
+    start_cheat_caller_address(ADDRESS, ADDRESS);
+    let mut spy = spy_events();
+    account.cancel_recovery();
+    assert_events(ref spy, ADDRESS, array![invalidated(2, 110)].span());
+    assert_eq!(account.recovery_state(), expected_state(1, 2, 110));
 }
 
 #[test]
@@ -476,12 +468,12 @@ fn test_fresh_anchor_after_cancel() {
     assert_rejected(call, 'OidcRecovery: anchor missing');
     start_cheat_block_hash(ADDRESS, 110, 0);
     assert_rejected(call, 'OidcRecovery: anchor missing');
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, 2, 110));
+    assert_eq!(account.recovery_state(), expected_state(1, 2, 110));
     start_cheat_block_hash(ADDRESS, 110, ANCHOR + 1);
     assert_rejected(call, 'OidcRecovery: fact mismatch');
     let fresh = RecoveryMessage { anchor: ANCHOR + 1, ..premature };
     fresh.recover(key, 110, ANCHOR + 1);
-    assert_eq!(account.recovery_state(), (IDENTITY, 2, 3, 120));
+    assert_eq!(account.recovery_state(), expected_state(2, 3, 120));
     start_cheat_block_number_global(130);
     start_cheat_block_hash(ADDRESS, 120, ANCHOR + 2);
     // The replay now names the installed owner and fails the earlier destination check.
@@ -528,7 +520,7 @@ fn test_empty_queue_rejects_zero_and_nonzero_keys_at_maximum_window() {
             call(ADDRESS, selector!("finalize_recovery"), *key), 'OidcRecovery: nothing pending',
         );
     }
-    assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
+    assert_eq!(account.pending_recovery(), EMPTY_QUEUE);
 }
 
 #[test]
@@ -544,15 +536,15 @@ fn test_ungranted_delegate_cannot_act_at_generation_zero() {
 fn test_recovery_nonce_overflow_rolls_back() {
     let account = account_with_mature_anchor();
     let max_nonce: u64 = 0xffffffffffffffff;
-    store(ADDRESS, selector!("OidcRecovery_recovery_nonce"), array![max_nonce.into()].span());
+    store_counters(ADDRESS, 1, max_nonce, 100);
     let key = get_stark_keys_from(41);
     let message = message_for(ADDRESS, MOCK_VERIFIER, key.public_key, ANCHOR, EXPIRY, 0);
     let mut spy = spy_events();
     message.set_proof(100, ANCHOR);
     // Inspect the signer, queue and counters after the overflow.
     assert_rejected(message.as_call(message.acceptance(key)), 'u64_add Overflow');
-    assert_eq!(account.recovery_state(), (IDENTITY, 1, max_nonce, 100));
-    assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
+    assert_eq!(account.recovery_state(), expected_state(1, max_nonce, 100));
+    assert_eq!(account.pending_recovery(), EMPTY_QUEUE);
     assert_eq!(
         IPublicKeyDispatcher { contract_address: ADDRESS }.get_public_key(), KEY_PAIR().public_key
     );
@@ -563,17 +555,53 @@ fn test_recovery_nonce_overflow_rolls_back() {
 fn test_immediate_rotation_overflow_restores_consumed_proof_and_owner() {
     let account = account_with_mature_anchor();
     let max_generation: u64 = 0xffffffffffffffff;
-    store(ADDRESS, selector!("OidcRecovery_generation"), array![max_generation.into()].span());
+    store_counters(ADDRESS, max_generation, 1, 100);
     let key = KEY_PAIR_2();
     let message = message_for(ADDRESS, MOCK_VERIFIER, key.public_key, ANCHOR, EXPIRY, 0);
     message.set_proof(100, ANCHOR);
     // Inspect the signer, queue and counters after the overflow.
     assert_rejected(message.as_call(message.acceptance(key)), 'u64_add Overflow');
-    assert_eq!(account.recovery_state(), (IDENTITY, max_generation, 1, 100));
-    assert_eq!(account.pending_recovery(), (0, 0, 0, 0));
+    assert_eq!(account.recovery_state(), expected_state(max_generation, 1, 100));
+    assert_eq!(account.pending_recovery(), EMPTY_QUEUE);
     assert_eq!(
         IPublicKeyDispatcher { contract_address: ADDRESS }.get_public_key(), KEY_PAIR().public_key
     );
+}
+
+#[test]
+#[should_panic(expected: ('OidcRecovery: stale pending', 'ENTRYPOINT_FAILED'))]
+fn test_finalize_rejects_key_replaced_through_account_mixin() {
+    deploy_verifier(MOCK_VERIFIER);
+    declare_and_deploy_at("OidcRecoveryMixinMock", ADDRESS, array![0]);
+    start_cheat_block_number_global(100);
+    start_cheat_block_timestamp_global(100);
+    start_cheat_chain_id_global(CHAIN_ID);
+    let account = IOidcRecoveryDispatcher { contract_address: ADDRESS };
+    let owner = KEY_PAIR();
+    first_message(owner.public_key).recover(owner, 90, block_hash(90));
+    after_first_install();
+    let next = KEY_PAIR_2();
+    message_for(ADDRESS, MOCK_VERIFIER, next.public_key, ANCHOR, EXPIRY, 0)
+        .recover(next, 100, ANCHOR);
+    let pending = account.pending_recovery();
+    assert_eq!(pending.replaced_key, owner.public_key);
+
+    // The mixin leaves the generation and queue untouched. Only the live key changes.
+    let replacement = get_stark_keys_from(41);
+    let signer = IPublicKeyDispatcher { contract_address: ADDRESS };
+    start_cheat_caller_address(ADDRESS, ADDRESS);
+    signer
+        .set_public_key(
+            replacement.public_key,
+            get_accept_ownership_signature(ADDRESS, owner.public_key, replacement),
+        );
+    stop_cheat_caller_address(ADDRESS);
+    assert_eq!(signer.get_public_key(), replacement.public_key);
+    assert_eq!(account.recovery_state(), expected_state(1, 2, 110));
+    assert_eq!(account.pending_recovery(), pending);
+    start_cheat_block_number_global(111);
+    start_cheat_block_timestamp_global(pending.ready_at);
+    account.finalize_recovery(next.public_key);
 }
 
 /// The initializer on component state, with the mock's configuration as the only one in scope.
@@ -582,15 +610,14 @@ mod initializer_guard {
     use openzeppelin_test_common::mocks::oidc_recovery::{MOCK_VERIFIER, OidcRecoveryMock};
     use openzeppelin_test_common::oidc_recovery::IDENTITY;
     use snforge_std::{start_cheat_caller_address, test_address};
-    use starknet::ContractAddress;
     use starknet::storage::StoragePointerWriteAccess;
     use crate::extensions::oidc_recovery::OidcRecoveryComponent;
     use crate::extensions::oidc_recovery::OidcRecoveryComponent::{
         ImmutableConfig, InitializerTrait,
     };
+    use crate::extensions::oidc_recovery::storage_utils::RecoveryCounters;
 
     impl MockConfig of ImmutableConfig {
-        const VERIFIER: ContractAddress = MOCK_VERIFIER;
         const RECOVERY_DELAY: u64 = 0;
         const FINALIZE_WINDOW: u64 = 1;
         const MAX_PROOF_AGE_BLOCKS: u64 = 10;
@@ -602,18 +629,18 @@ mod initializer_guard {
     #[should_panic(expected: 'OidcRecovery: initialized')]
     fn test_initializer_rejects_an_enrolled_account() {
         let mut state: ComponentState = OidcRecoveryComponent::component_state_for_testing();
-        state.initializer(IDENTITY);
-        state.initializer(IDENTITY);
+        state.initializer(IDENTITY, MOCK_VERIFIER);
+        state.initializer(IDENTITY, MOCK_VERIFIER);
     }
 
     #[test]
     #[should_panic(expected: 'OidcRecovery: initialized')]
     fn test_initializer_rejects_a_retired_account() {
         let mut state: ComponentState = OidcRecoveryComponent::component_state_for_testing();
-        state.initializer(IDENTITY);
+        state.initializer(IDENTITY, MOCK_VERIFIER);
         start_cheat_caller_address(test_address(), test_address());
         state.retire_recovery();
-        state.initializer(IDENTITY);
+        state.initializer(IDENTITY, MOCK_VERIFIER);
     }
 
     #[test]
@@ -621,8 +648,10 @@ mod initializer_guard {
     fn test_initializer_rejects_a_rotated_account() {
         // The state `set_public_key` leaves on a host that never enrolled but holds a key.
         let mut state: ComponentState = OidcRecoveryComponent::component_state_for_testing();
-        state.OidcRecovery_generation.write(1);
-        state.initializer(IDENTITY);
+        state
+            .OidcRecovery_counters
+            .write(RecoveryCounters { generation: 1, recovery_nonce: 0, anchor_block: 0 });
+        state.initializer(IDENTITY, MOCK_VERIFIER);
     }
 }
 
@@ -630,14 +659,12 @@ mod initializer_guard {
 mod initializer_config {
     use openzeppelin_test_common::mocks::oidc_recovery::{MOCK_VERIFIER, OidcRecoveryMock};
     use openzeppelin_test_common::oidc_recovery::IDENTITY;
-    use starknet::ContractAddress;
     use crate::extensions::oidc_recovery::OidcRecoveryComponent;
     use crate::extensions::oidc_recovery::OidcRecoveryComponent::{
         ImmutableConfig, InitializerTrait,
     };
 
     impl UnusableProofAgeConfig of ImmutableConfig {
-        const VERIFIER: ContractAddress = MOCK_VERIFIER;
         const RECOVERY_DELAY: u64 = 0;
         const FINALIZE_WINDOW: u64 = 1;
         const MAX_PROOF_AGE_BLOCKS: u64 = 9;
@@ -648,6 +675,64 @@ mod initializer_config {
     fn test_initializer_validates_the_configuration() {
         let mut state: OidcRecoveryComponent::ComponentState<OidcRecoveryMock::ContractState> =
             OidcRecoveryComponent::component_state_for_testing();
-        state.initializer(IDENTITY);
+        state.initializer(IDENTITY, MOCK_VERIFIER);
+    }
+}
+
+mod queue {
+    use openzeppelin_interfaces::oidc_recovery::{IOidcRecovery, PendingRecovery};
+    use openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryMock;
+    use snforge_std::{start_cheat_block_timestamp, test_address};
+    use crate::extensions::oidc_recovery::OidcRecoveryComponent;
+    use crate::extensions::oidc_recovery::OidcRecoveryComponent::{ImmutableConfig, RecoveryTrait};
+
+    impl MaxConfig of ImmutableConfig {
+        const RECOVERY_DELAY: u64 = 0x100000000;
+        const FINALIZE_WINDOW: u64 = 0x100000000;
+        const MAX_PROOF_AGE_BLOCKS: u64 = 10;
+    }
+
+    #[test]
+    fn test_queue_uses_full_width_at_maximum_delay_and_window() {
+        let mut state: OidcRecoveryComponent::ComponentState<OidcRecoveryMock::ContractState> =
+            OidcRecoveryComponent::component_state_for_testing();
+        start_cheat_block_timestamp(test_address(), 1);
+        state.queue_recovery(17, 13, 5);
+        assert_eq!(
+            state.pending_recovery(),
+            PendingRecovery {
+                new_key: 17,
+                replaced_key: 13,
+                ready_at: 0x100000001,
+                expires_at: 0x200000001,
+                epoch: 5,
+            }
+        );
+    }
+}
+
+mod packing {
+    use core::num::traits::Bounded;
+    use starknet::storage_access::StorePacking;
+    use crate::extensions::oidc_recovery::storage_utils::{PendingMetadata, RecoveryCounters};
+
+    #[test]
+    fn test_recovery_counters_round_trip_at_maximum() {
+        let max: u64 = Bounded::MAX;
+        let counters = RecoveryCounters { generation: max, recovery_nonce: max, anchor_block: max };
+        let packed = StorePacking::pack(counters);
+        assert_eq!(packed, 0xffffffffffffffffffffffffffffffffffffffffffffffff);
+        let unpacked: RecoveryCounters = StorePacking::unpack(packed);
+        assert_eq!(unpacked, counters);
+    }
+
+    #[test]
+    fn test_pending_metadata_round_trip_at_maximum() {
+        let max: u64 = Bounded::MAX;
+        let metadata = PendingMetadata { ready_at: max, epoch: max };
+        let packed = StorePacking::pack(metadata);
+        assert_eq!(packed, 0xffffffffffffffffffffffffffffffff);
+        let unpacked: PendingMetadata = StorePacking::unpack(packed);
+        assert_eq!(unpacked, metadata);
     }
 }

@@ -163,7 +163,8 @@ pub mod Falcon512AccountComponent {
         ///
         /// - The caller must be the contract itself.
         /// - The new public key must pass `Verifier::is_valid_public_key`. The supplied SHAKE
-        /// strategies require the canonical 29-felt encoding and reject the all-zero key.
+        /// strategies require the canonical 29-felt encoding and reject the all-zero key. The
+        /// check covers only the encoding; the key must come from Falcon-512 key generation.
         /// - The signature must prove acceptance by the new owner.
         ///
         /// Emits both an `OwnerRemoved` and an `OwnerAdded` event.
@@ -321,7 +322,8 @@ pub mod Falcon512AccountComponent {
     > of InternalTrait<TContractState> {
         /// Initializes the account with a key accepted by `Verifier::is_valid_public_key` and
         /// registers the ISRC6 interface ID. The supplied SHAKE strategies require the canonical
-        /// 29-felt encoding and reject the all-zero key.
+        /// 29-felt encoding and reject the all-zero key. The check covers only the encoding; the
+        /// key must come from Falcon-512 key generation.
         ///
         /// Emits an `OwnerAdded` event.
         /// Use the same verifier as the embedded account implementations. This function has no

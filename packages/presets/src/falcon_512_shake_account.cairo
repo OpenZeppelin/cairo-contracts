@@ -75,6 +75,8 @@ pub mod Falcon512ShakeAccountUpgradeable {
 
     /// Initializes the account with a nonzero, canonical 29-felt NTT-domain Falcon-512 public key.
     /// Transform coefficient-domain keys before packing and verify key usability before deployment.
+    /// The constructor checks only the key encoding; generate the key with a conforming Falcon-512
+    /// key-generation implementation.
     #[constructor]
     pub fn constructor(ref self: ContractState, public_key: Array<felt252>) {
         self.account.initializer::<Falcon512ShakeVerifier>(public_key);

@@ -166,15 +166,27 @@ fn test_incorrect_pkcs1_padding() {
     check(t, w);
 }
 
+// Pins branch: verify / exact first square / r equals n / it rejects before the next record
+// Verifies: INV-2
 #[test]
 #[should_panic(expected: 'BAD_SIGNATURE')]
 fn test_remainder_equals_modulus() {
     let t = token("initial");
+    // s = 1 + 3 * 2^1022 and n = s^2, so the first square is exact with q = 0 and r = n.
+    // The next record holds an out-of-range word, so only the strict bound gives BAD_SIGNATURE.
+    let s = replace_word(integer(1, 0), 10, 0xc000000000000000);
+    let n = replace_word(integer(1, 0x90000000), 10, 0x18000000000000000);
+    let mut key_words = n;
+    let key: Rsa2048Modulus = Serde::deserialize(ref key_words).unwrap();
     let mut w = array![];
-    w.append_span(t.witness.slice(0, 72));
-    w.append_span(fixture("modulus"));
-    w.append_span(t.witness.slice(96, t.witness.len() - 96));
-    check(t, w.span());
+    w.append_span(s);
+    w.append_span(t.witness.slice(24, 24));
+    w.append_span(integer(0, 0));
+    w.append_span(n);
+    let tail = t.witness.slice(96, t.witness.len() - 96);
+    w.append_span(replace_word(tail, 0, 0x1000000000000000000000000));
+    let input = t.header + "." + t.payload;
+    verify(key, w.span(), @input);
 }
 
 #[test]
@@ -182,6 +194,23 @@ fn test_remainder_equals_modulus() {
 fn test_incorrect_quotient() {
     let t = token("initial");
     let w = replace_word(t.witness, 48, *t.witness.at(48) + 1);
+    check(t, w);
+}
+
+// Pins branch: verify / correct final remainder / wrong last quotient / it rejects the product
+// Verifies: INV-2
+#[test]
+#[should_panic(expected: 'BAD_SIGNATURE')]
+fn test_incorrect_final_quotient() {
+    let t = token("initial");
+    // The low word of the last quotient: after the signature and the hinted block, then 16 squares.
+    let index = 48 + 16 * 48;
+    let alternate = if *t.witness.at(index) == 0 {
+        1
+    } else {
+        0
+    };
+    let w = replace_word(t.witness, index, alternate);
     check(t, w);
 }
 

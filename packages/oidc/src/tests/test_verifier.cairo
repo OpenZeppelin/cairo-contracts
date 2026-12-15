@@ -12,7 +12,9 @@ use snforge_std::{
     ContractClassTrait, MessageToL1SpyTrait, spy_messages_to_l1, start_cheat_caller_address,
     start_cheat_chain_id, stop_cheat_caller_address, store,
 };
+use starknet::account::Call;
 use starknet::{ContractAddress, SyscallResultTrait};
+use crate::executor::{IProverExecutorSafeDispatcher, IProverExecutorSafeDispatcherTrait};
 use crate::json::Claims;
 use crate::verifier::{Transition, canonical_hex, coarse_expiry, identity, nonce};
 use super::common::{
@@ -193,6 +195,34 @@ fn test_epoch_forwarding_uses_live_registry() {
     assert_eq!(*read.entry_point.contract_address, REGISTRY);
     assert_eq!(*read.entry_point.entry_point_selector, selector!("revocation_count"));
     assert!(read.nested_calls.is_empty());
+}
+
+// Pins branch: revocation_epoch and prove_oidc_recovery / live key / counter fails / it reverts
+// Verifies: INV-2, INV-13, INV-14
+#[test]
+#[feature("safe_dispatcher")]
+fn test_registry_epoch_failure_propagates_through_executor() {
+    deploy();
+    store(REGISTRY, selector!("epoch_unavailable"), array![1].span());
+    let err = starknet::syscalls::call_contract_syscall(
+        VERIFIER, selector!("revocation_epoch"), array![].span(),
+    )
+        .unwrap_err();
+    assert_eq!(*err.at(0), 'Mock: epoch unavailable');
+
+    let mut spy = spy_messages_to_l1();
+    let calls = array![
+        Call {
+            to: VERIFIER,
+            selector: selector!("prove_oidc_recovery"),
+            calldata: calldata(@token("initial"), transition(0), 17),
+        },
+    ];
+    let executor = IProverExecutorSafeDispatcher { contract_address: EXECUTOR };
+    assert_eq!(executor.__validate__(calls.clone()).unwrap(), starknet::VALIDATED);
+    let err = executor.__execute__(calls).unwrap_err();
+    assert_eq!(*err.at(0), 'Mock: epoch unavailable');
+    assert!(spy.get_messages().messages.is_empty());
 }
 
 #[test]

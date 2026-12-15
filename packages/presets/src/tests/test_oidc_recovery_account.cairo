@@ -562,12 +562,20 @@ fn test_finalize_revocation_precedes_stale_key() {
     assert_eq!(account.pending_recovery(), pending);
 }
 
+// Pins branch: recover_owner / maximum generation / delayed request / it queues without rotating
+// Verifies: INV-6, INV-8, INV-9
 #[test]
 fn test_finalize_fault_order_epoch_key_time_and_overflow() {
     // The epoch only increases, so the revoked case has its own fixture above. Here the epoch
     // is live and the probes move forward in time.
-    let (account, _) = queued_account();
+    let account = installed_account();
     let address = account.contract_address;
+    store_counters(address, 0xffffffffffffffff, 1, BLOCK);
+    mature_anchor(account, BLOCK, ANCHOR);
+    queue(account);
+    assert_eq!(account.recovery_state(), expected_state(0xffffffffffffffff, 2, BLOCK + 10));
+    assert_eq!(account.pending_recovery().new_key, pending_key());
+    assert_eq!(account.get_public_key(), KEY_PAIR().public_key);
     let key = pending_key();
     let finalize = finalize_call(account, key);
     let ready = NOW + DELAY;
@@ -578,7 +586,6 @@ fn test_finalize_fault_order_epoch_key_time_and_overflow() {
     // Follow the check order on one queue and inspect the reverted rotation events.
     assert_rejected(finalize, 'OidcRecovery: stale pending');
 
-    store_counters(address, 0xffffffffffffffff, 2, BLOCK + 10);
     store(address, selector!("Account_public_key"), array![KEY_PAIR().public_key].span());
     assert_rejected(finalize, 'OidcRecovery: not ready');
     advance(BLOCK + 11, ready);
@@ -652,6 +659,8 @@ fn test_queue_at_the_latest_time_without_overflow() {
     assert_eq!(account.recovery_state(), expected_state(1, 3, BLOCK + 20));
 }
 
+// Pins branch: recover_owner / revoked entry / fresh proof / it updates the epoch and finalizes
+// Verifies: INV-8, INV-9, INV-13
 #[test]
 fn test_recovery_checks_live_epoch_before_proof_consumption() {
     let account = installed_account();
@@ -686,6 +695,20 @@ fn test_recovery_checks_live_epoch_before_proof_consumption() {
     set_epoch(EPOCH + 2);
     advance(epoch_block + 11, NOW + DELAY);
     assert_rejected(finalize_call(account, key.public_key), 'OidcRecovery: revoked');
+
+    let now = NOW + DELAY;
+    let base = epoch_block + 10;
+    mature_anchor_at(account, base, ANCHOR + 2, now);
+    let replacement = message_for(
+        address, VERIFIER, key.public_key, ANCHOR + 2, expiry_after(now), EPOCH + 2,
+    );
+    replacement.recover(key, base, ANCHOR + 2);
+    let pending = account.pending_recovery();
+    assert_eq!(pending.epoch, EPOCH + 2);
+    assert_eq!(pending.ready_at, now + DELAY);
+    advance(base + 11, now + DELAY);
+    account.finalize_recovery(key.public_key);
+    assert_eq!(account.get_public_key(), key.public_key);
 }
 
 #[test]
@@ -860,6 +883,31 @@ fn test_cancel_requeue_and_retire_before_manual_rotation() {
         array![owner_removed(KEY_PAIR().public_key), owner_added(next.public_key)].span(),
     );
     assert!(account.supports_interface(IOIDC_RECOVERY_ID));
+}
+
+// Pins branch: set_public_key / self / other account's acceptance / it rejects before rotation
+// Verifies: INV-5, INV-15
+#[test]
+fn test_manual_acceptance_is_account_bound() {
+    let account = installed_account();
+    let oidc = account.contract_address;
+    let owner = KEY_PAIR().public_key;
+    let native = declare_and_deploy("AccountUpgradeable", array![owner]);
+    let next = KEY_PAIR_2();
+    let mut spy = spy_events();
+    for (target, other) in array![(native, oidc), (oidc, native)] {
+        let signature = get_accept_ownership_signature(other, owner, next);
+        start_cheat_caller_address(target, target);
+        assert_rejected(
+            call(target, selector!("set_public_key"), (next.public_key, signature)),
+            'Account: invalid signature',
+        );
+        stop_cheat_caller_address(target);
+        let signer = IPublicKeyDispatcher { contract_address: target };
+        assert_eq!(signer.get_public_key(), owner);
+        assert_events(ref spy, target, array![].span());
+    }
+    assert_eq!(account.recovery_state(), expected_state(1, 1, BLOCK));
 }
 
 #[test]

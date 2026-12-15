@@ -185,6 +185,7 @@ mod MockRegistry {
         example_modulus: Option<[[felt252; 4]; 6]>,
         first_inactive: bool,
         epoch: u64,
+        epoch_unavailable: bool,
     }
 
     #[constructor]
@@ -219,6 +220,7 @@ mod MockRegistry {
             Serde::deserialize(ref words).unwrap()
         }
         fn revocation_count(self: @ContractState) -> u64 {
+            assert(!self.epoch_unavailable.read(), 'Mock: epoch unavailable');
             self.epoch.read()
         }
     }

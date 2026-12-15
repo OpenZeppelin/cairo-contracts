@@ -1,32 +1,22 @@
 ## OIDC Recovery Verifier
 
-This package provides the immutable verifier that authorizes social login recovery for
-`OidcRecoveryAccountUpgradeable` (in `openzeppelin_presets`) and other hosts of
-`OidcRecoveryComponent` (in `openzeppelin_account`). Add `openzeppelin_oidc` as a separate
-dependency when deploying the verifier or executor. Account hosts use the shared verifier ABI
-from `openzeppelin_interfaces` and settle proof facts without a Garaga dependency.
+> **Experimental.** In SNIP-36 Phase 1, only L2 consensus verifies the client proof.
+> Do not use this for significant funds until the Starknet OS and L1 verify the proof in Phase 2.
 
-- `OidcRecoveryVerifier.prove_oidc_recovery` is callable only by the pinned executor. The wallet
-  proves it locally in a SNIP-36 virtual transaction sent through that executor. It verifies a
-  Google RS256 ID token against the issuer-key registry and emits one L2-to-L1 message to address
-  zero, attesting a key transition for one account. Its public interface is
-  `openzeppelin_interfaces::oidc_recovery::IOidcRecoveryVerifier`.
-- `ProverExecutor` is the keyless account that sends that transaction. It accepts one call with the
-  `prove_oidc_recovery` selector and a transaction-supplied target address. It requires V3 or query
-  V3, nonempty resource bounds, zero prices and zero tip. Execution requires caller address zero.
-  Anyone can send through it. It does not check resource amounts. The virtual OS starts validation
-  and execution with the L2 gas amount as their budget and caps them at 100 million and 1.11 billion
-  Sierra gas, so the wallet sets the L2 gas amount to cover both. Execution cost grows linearly
-  with the token's size. In the tests, execution used about 12% of the execution cap for a typical
-  token, 57% for a 512-byte header with a 2048-byte payload padded with one string, and 66% for
-  the most expensive accepted token found at those bounds: a header that repeats the member
-  `"":null` and a payload holding the required claims and an array of `null`. The tests assert
-  that every proof stays within 80% of the cap.
-- `registry::IJwkRegistryReader` is the read-only interface of the external issuer-key registry:
-  `get_key(iss, kid) -> RSA2048PublicKey` and `revocation_count() -> u64`. The registry itself is
-  deployed and governed outside this library.
+`openzeppelin_oidc` provides the verifier and executor for
+[OIDC recovery](../account/README.md#oidc-recovery). It has no Garaga dependency.
+Account hosts use the shared ABI in `openzeppelin_interfaces::oidc_recovery`.
 
-Both contracts have no storage, no constructor arguments, no owner and no upgrade path.
+- `OidcRecoveryVerifier.prove_oidc_recovery` verifies an RS256 ID token for any issuer with
+  an active registry key for the signed `kid`. Only the configured executor may call it.
+  It emits one L2-to-L1 message to address zero attesting a key transition for one account.
+- `ProverExecutor` is a keyless account for local SNIP-36 proving. Anyone can submit one
+  `prove_oidc_recovery` call to a transaction-supplied target. It requires V3 or query V3,
+  nonempty resource bounds, zero prices and zero tip. Execution requires caller address zero.
+  The wallet sets the L2 gas amount to cover validation and execution.
+- `openzeppelin_interfaces` defines `IOidcRecoveryVerifier`, `Rsa2048Modulus` and
+  `IJwkRegistryReader`. The external registry implements `get_key(iss, kid) -> Rsa2048Modulus`
+  and `revocation_count() -> u64`.
 
 > **WARNING:** Prove recovery locally through the pinned executor. Never send
 > `prove_oidc_recovery` calldata, which contains the user's ID token and pepper, to an RPC for
@@ -51,15 +41,15 @@ Both contracts have no storage, no constructor arguments, no owner and no upgrad
   every client in the same Google Cloud project (see below). Keep the client's origins and the
   project under the wallet operator's sole control. A compromised wallet build can obtain such a
   token when a user opens it. The wallet generates and keeps the new key itself, constructs the
-  recovery nonce itself and accepts only OAuth responses bound to a sign-in it started. It never
+  token nonce itself and accepts only OAuth responses bound to a sign-in it started. It never
   proves for a key or nonce supplied from outside: a dApp that supplied the key could supply the
   acceptance signature and become the owner, immediately on a keyless account, while the token and
   pepper never leave the wallet.
 - The recovery delay protects only the queued, proof-based replacement of an installed key. A wallet
   build or origin that can use the stored owner key acts as the owner at once: it can transfer
-  assets and call `set_public_key`, `cancel_recovery`, `retire_recovery` or `upgrade` without a
-  token or delay. Cancelling a recovery started through a compromised origin needs an alert that
-  origin does not control and a copy of the key outside it.
+  assets and call `set_public_key`, `cancel_recovery`, `set_verifier`, `retire_recovery` or
+  `upgrade` without a token or delay. Canceling a recovery started through a compromised
+  origin needs an independent alert and a copy of the key outside that origin.
 - The identity commits to `aud`, which names the audience, not the OAuth client that requested the
   token. The verifier accepts an `azp` different from `aud`, and Google issues such tokens to OAuth
   clients in the same Google Cloud project as the audience. Every OAuth client in that project must
@@ -94,7 +84,7 @@ Both contracts have no storage, no constructor arguments, no owner and no upgrad
   advances the epoch.
 - The wallet operator must keep the original pepper available. Losing it prevents a fresh recovery
   sign-in for users who have lost their key, across the dApps served by that operator. A recovery
-  already queued can still finalize with its queued key while its epoch, generation and window
+  already queued can still finalize with its queued key while its epoch, replaced key and window
   remain valid and the registry answers the epoch read, so check `pending_recovery()` before
   treating an account as unrecoverable. The pepper service sees the link between each identity it
   serves and its address. Settlement data alone does not identify the Google user.
@@ -102,7 +92,8 @@ Both contracts have no storage, no constructor arguments, no owner and no upgrad
   identity commitment, so a user who has lost their Stark key cannot start a fresh recovery once
   tokens for the original audience cannot be obtained. A recovery already queued can still finalize
   as described for the pepper above. Keep the original audience usable for existing enrollments. If
-  it must be retired, migrate those accounts while their owners can still sign.
+  it must be retired, each owner should deploy a new account with the new identity, move the
+  assets and retire recovery on the old account while they can still sign.
 - The pepper service must release the pepper only for a separate sign-in whose nonce is `pepper-v1.`
   followed by a single-use challenge the service issued, never for the recovery sign-in. That pepper
   sign-in token cannot satisfy the recovery nonce check, so it cannot be used for recovery. This
@@ -111,20 +102,22 @@ Both contracts have no storage, no constructor arguments, no owner and no upgrad
 
 ### Release gate
 
-The verifier pins the registry and executor addresses, and the OIDC recovery account preset pins the
-verifier address, as compile-time constants. The checked-in values are development
-placeholders:
+Deploy the registry and `ProverExecutor` first. The executor takes no arguments.
+`OidcRecoveryVerifier.constructor(registry, executor)` stores both nonzero addresses for
+the lifetime of the verifier. Check `registry()` and `executor()` after deployment.
+Neither contract has an owner or upgrade path.
 
-| Constant | Location | Replace with |
-| --- | --- | --- |
-| `JWK_REGISTRY` | [`config.cairo`](src/config.cairo) | The qualified issuer-key registry of the target network |
-| `PROVER_EXECUTOR` | [`config.cairo`](src/config.cairo) | The deployed `ProverExecutor` |
-| `OIDC_RECOVERY_VERIFIER_PLACEHOLDER` | [`oidc_recovery_account.cairo`](../presets/src/oidc_recovery_account.cairo) | The deployed `OidcRecoveryVerifier` |
+Pass `[identity, verifier]` to the account preset. The owner can select a new verifier
+with `set_verifier`. Wallets need the original verifier to derive the counterfactual
+account address. See [Social login deployments](../../RELEASING.md#social-login-deployments).
 
-Deploy the registry and executor first. Replace both verifier pins before declaring the verifier.
-Deploy it and replace the preset's verifier pin before declaring the enrollment class. A different
-registry or executor address requires a new verifier deployment. A different verifier address
-requires a new preset class. See [Social login deployments](../../RELEASING.md#social-login-deployments).
+The registry starts with Google only. Adding an issuer is a registry operation. Before
+adding a provider, the registry administrator must verify that it returns the requested
+`nonce` verbatim, uses RSA-2048 with exponent 65537 and keeps `sub` stable for each OAuth
+client. Apple's `sub` changes when an app moves to another developer team. Test real tokens
+against the [token profile](#token-profile) or users may be locked out. Exclude providers
+whose operators can mint tokens for arbitrary users, including IAM tenants such as Auth0
+or Cognito. Emergency revocation must advance the global epoch.
 
 ### Wire profile V1
 
@@ -132,7 +125,7 @@ requires a new preset class. See [Social login deployments](../../RELEASING.md#s
 recovery_nonce, current_key, new_key, anchor, blinder)`:
 
 - `header_b64` and `payload_b64` are the first two segments of the token, exactly as issued.
-- `signature_with_hint` is one Garaga `RSA2048SignatureWithHint` of 864 felts. It contains the
+- `signature_with_hint` uses Garaga's `RSA2048SignatureWithHint` layout of 864 felts. It contains the
   signature, expected message and 17 quotient and remainder pairs. Each value uses 24 limbs of
   96 bits, low to high. Garaga 1.1.0's `rsa2048Sha256CalldataBuilder(signature, messageBytes,
   modulus, false)` appends the signed message as a Cairo `ByteArray`. Build `messageBytes` from
@@ -144,10 +137,10 @@ recovery_nonce, current_key, new_key, anchor, blinder)`:
 - `anchor` is zero when `recovery_state()` reports `anchor_block == 0`. Otherwise use the
   hash of that block. Settlement requires that hash to be available and nonzero.
 
-`H` is Cairo `poseidon_hash_span` and `B` is Cairo `ByteArray` serialization. Use the canonical
-issuer `https://accounts.google.com` for the identity. A nonzero pepper is necessary but not
-sufficient: the pepper service must return a stable, unpredictable pepper for each canonical
-`(iss, aud, sub)`, unchanged across devices. With a service-wide pepper, any user who learns it
+`H` is Cairo `poseidon_hash_span` and `B` is Cairo `ByteArray` serialization. For lookup and identity,
+normalize `accounts.google.com` to `https://accounts.google.com` and preserve all other issuers
+verbatim. The pepper service must return the same nonzero, unpredictable pepper for each
+canonical `(iss, aud, sub)` across devices. With a service-wide pepper, any user who learns it
 can link other known Google subjects to their onchain identity commitments.
 
 | Value | Definition |
@@ -156,7 +149,7 @@ can link other known Google subjects to their onchain identity commitments.
 | Nonce claim | Canonical hex of `H(['OZ_OIDC_NONCE_V1', chain_id, account, generation, recovery_nonce, current_key, new_key, anchor, blinder])`. Use `0x`, lowercase digits and no leading zeros. Zero is `0x0`. `blinder` is a fresh, secret, random nonzero value for each new authorization. |
 | `valid_until` | `exp - exp % 900` in seconds. Settlement requires `block_timestamp < valid_until`. |
 | Message payload | `['OZ_OIDC_REC_V1', chain_id, account, identity, generation, recovery_nonce, current_key, new_key, anchor, valid_until, revocation_epoch]` |
-| Expected proof fact | `H([verifier, 0, 11] ++ payload)` for the pinned verifier, zero recipient and 11-felt payload |
+| Expected proof fact | `H([verifier, 0, 11] ++ payload)` for the account's current verifier, zero recipient and 11-felt payload |
 | Recovery acceptance | Stark signature `[r, s]` from `new_key` over `H(['OZ_OIDC_ACCEPT_V1', chain_id, account, generation, recovery_nonce, current_key, new_key])` |
 
 The account expects a SNIP-36 envelope ordered as `proof_version`, `program_variant`,
@@ -179,8 +172,8 @@ proof facts to the payer's settlement invoke.
   is depth 0). Objects and arrays have no member or element limit beyond the segment size.
 - Header: `alg` is `RS256`, `kid` is a 1 to 128 byte unescaped string, `crit` is rejected and no
   value is nested.
-- Payload requires `iss`, `aud`, `sub`, `nonce`, `exp` and `iat`. The issuer is
-  `https://accounts.google.com` or `accounts.google.com`. Strings read as claims must be unescaped.
+- Payload requires `iss`, `aud`, `sub`, `nonce`, `exp` and `iat`. `iss` must be 1 to 120 bytes
+  of printable ASCII without spaces (`0x21` through `0x7e`). Claim strings must be unescaped.
   `aud` (at most 512 bytes), `sub` (at most 255 bytes) and optional `azp` are nonempty printable
   ASCII. `exp`, `iat` and optional `nbf` are unsigned decimal `u64` without leading zeros, with
   `iat < exp` and `nbf <= iat` when present. The identity commits to `aud`. The verifier checks
@@ -199,6 +192,7 @@ characters.
 
 | Error | Cause |
 | --- | --- |
+| `ZERO_REGISTRY`, `ZERO_EXECUTOR` | Zero registry or executor address at deployment |
 | `INVALID_CALLER` | Caller is not the pinned executor |
 | `BOUND_EXCEEDED` | A segment, `kid`, `aud`, `sub` or the nesting depth exceeds its bound |
 | `B64_BAD_LENGTH`, `B64_BAD_CHAR` | Segment length, unused bits or alphabet not canonical base64url |
@@ -207,7 +201,7 @@ characters.
 | `BAD_PAYLOAD` | Malformed payload JSON, a repeated `iss`, `aud`, `sub`, `nonce`, `exp`, `iat`, `nbf` or `azp`, invalid claim encoding or `iat >= exp` |
 | `NOT_FLAT` | Nested header value or nested consumed payload claim |
 | `MISSING_CLAIM` | A required claim is absent |
-| `UNKNOWN_ISSUER` | `iss` is not one of the two Google spellings |
+| `BAD_ISSUER` | Parsed `iss` is empty, exceeds 120 bytes or contains a byte outside `0x21` through `0x7e` |
 | `BAD_AZP`, `BAD_NBF` | Invalid `azp` string or `nbf` after `iat` |
 | `UNKNOWN_KID` | Registry ABI requires this for an unknown or inactive key |
 | `BAD_RSA_HINT` | Witness is not exactly one well-formed `RSA2048SignatureWithHint` |
@@ -229,31 +223,35 @@ The executor uses the following errors.
 
 ### Prover compatibility
 
-The verifier imports Garaga's key type and checks the RSA reductions with plain field arithmetic.
-Compile both release classes with `universal-sierra-compiler compile-contract` to inspect the
-entry-point builtins. `prove_oidc_recovery` uses `range_check` and `poseidon`. The epoch getter
-and both executor entry points use only `range_check`.
+The [local regression check](src/tests/common.cairo) limits execution to 80% of the virtual
+OS cap of 1,110,000,000 Sierra gas. With `snforge` 0.64.0 `--tracked-resource cairo-steps`,
+a signed token of typical size took 1,089,961 steps in a test that checks its valid signature
+and then rejects its nonce. The bounds test took 5,587,851 steps for the largest accepted token
+and two tokens rejected over the bounds.
+Both counts cover whole tests including setup and exclude virtual OS overhead.
+
+The typical test already exceeds the small-proof circuit's trace size of `2^20` (1,048,576).
+Wallets need the large-proof path. The real prover run and its step budget are pending.
+
+The verifier checks RSA reductions with field arithmetic. The 24-felt modulus and 864-felt
+witness retain Garaga's wire layout. To inspect builtins, compile the release classes with
+`universal-sierra-compiler compile-contract`. `prove_oidc_recovery` uses `range_check` and
+`poseidon`. The verifier getters and both executor entry points use only `range_check`.
 
 ### Tests and vectors
 
-The tests under `src/tests` deploy the real executor, verifier and a registry fixture at the
-pinned addresses, and run end-to-end first installation and delayed recovery on the real OIDC
-recovery account preset.
+The [integration tests](src/tests/test_integration.cairo) deploy the executor, verifier,
+registry fixture and account preset. They inject the resulting message hash into proof facts
+to exercise first installation and delayed recovery.
+The [interface tests](../interfaces/src/tests/test_oidc_recovery.cairo) check the interface ID
+and the serialized field order of both recovery views.
 
-The test vectors in `tests/vectors` are not committed. Generate them before running the tests:
+The [test vectors](tests/vectors/README.md) and their manifest are checked in. CI regenerates
+them and checks for changes. See the [regeneration instructions](../../CONTRIBUTING.md#oidc-verification-sources)
+when changing a fixture or the unrolled RSA product.
 
-```sh
-python3 tests/scripts/generate_vectors.py
-```
-
-The generator uses only the Python 3 standard library and derives every vector from public
-test-only RSA keys. It is deterministic, and CI runs it before the tests. Without the vectors,
-every test that loads one fails with `"No such file or directory (os error 2)"`, shown as the
-actual panic data in tests that expect a panic; run the command above. Nothing pins the vectors
-except the tests themselves, which run the signed tokens through the verifier, test the
-malformed-padding signature through RSA verification directly, and compare the wire vectors with
-hashes computed in Cairo. Two scripts, run by hand after generating, cross-check
-the vectors against independent implementations; they were run with Node.js 24:
+To cross-check the vectors manually against independent implementations, run these scripts from
+`packages/oidc` with Node.js 24 and `NODE_PATH` pointing to an existing `node_modules` directory.
 
 ```sh
 NODE_PATH=<node_modules with @scure/starknet@1.1.0> node tests/scripts/check_wire.cjs

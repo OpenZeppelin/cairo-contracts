@@ -20,7 +20,7 @@ the contract library packages under the `openzeppelin` namespace.
 | `packages/access` | Ownership and role-based access control; uses interfaces and introspection. |
 | `packages/account` | Account validation and execution, signature schemes, SRC9 and OIDC recovery; uses interfaces, introspection, utilities and corelib compatibility imports. |
 | `packages/corelib_imports` | Isolates gated Cairo bounded-integer APIs needed by Falcon arithmetic. Its manifest uses edition `2023_10` because the pinned compiler exposes those APIs in that edition. |
-| `packages/oidc` | Stateless Google ID token verifier and keyless SNIP-36 executor; uses Garaga and shared interfaces. |
+| `packages/oidc` | OIDC ID token verifier for registry-supported RS256 issuers and keyless SNIP-36 executor; uses interfaces. |
 | `packages/token` | Token standards and extensions, including vaults; uses access control, interfaces, introspection and utilities. |
 | `packages/finance` | Vesting components built on access control, interfaces and token functionality. |
 | `packages/governance` | Governor, votes, timelock and multisig components; composes access, token, introspection, interfaces and utilities. |
@@ -59,8 +59,8 @@ component implementation; empty hooks and default configurations serve the simpl
 ### OIDC recovery
 
 `openzeppelin_oidc` is a separate dependency. The umbrella package does not re-export it, so
-account consumers can settle proof facts through `openzeppelin_interfaces` without resolving
-Garaga or compiling token parsing and RSA verification into their account classes.
+account consumers can settle proof facts through `openzeppelin_interfaces` without compiling
+token parsing and RSA verification into their account classes.
 
 `OidcRecoveryComponent` requires `AccountComponent` and `SRC5Component`. The host must
 initialize an ownerless account, route both public key setters through the recovery component,

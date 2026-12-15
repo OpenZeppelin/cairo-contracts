@@ -203,99 +203,121 @@ unusable one cannot be undone.
 
 ### OIDC recovery
 
-`OidcRecoveryComponent` consumes a [V1 recovery proof fact](../oidc/README.md#wire-profile-v1) and
-a two-felt signature from the proposed Stark key. Anyone can submit `recover_owner` with those
-authorizations. First installation and zero-delay recovery install the key immediately. A delayed
-recovery replaces any unfinalized queued entry, even one past its `ready_at` or `expires_at`, and
-starts a fresh delay: `recover_owner` checks the proof against live state, so an existing entry
-never blocks a fresh proof. A replacement emits `OidcRecoveryCanceled` and then
-`OidcRecoveryQueued` in the same transaction; an owner cancellation that clears a queued entry emits
-`OidcRecoveryCanceled` alone. Anyone can call `finalize_recovery` with the queued key at any time from `ready_at` through
-`expires_at`, inclusive, while the generation and verifier epoch are current. Finalization needs no
-fresh proof or token.
+> **Experimental.** In SNIP-36 Phase 1, only L2 consensus verifies the client proof.
+> Do not use this for significant funds until the Starknet OS and L1 verify the proof in Phase 2.
 
-`recovery_state()` returns `(identity, generation, recovery_nonce, anchor_block)`.
-`pending_recovery()` returns `(new_key, ready_at, expires_at, epoch)`, with four zeros for an empty
-queue. Expired and revoked entries remain visible until cleared or replaced. Compare the entry with
-the block timestamp and the verifier's `revocation_epoch()` at the same block.
+Anyone can call `recover_owner` with a [V1 proof fact](../oidc/README.md#wire-profile-v1) and
+the proposed Stark key's two-felt acceptance signature. `OidcRecoveryComponent` installs the
+first key immediately. For an installed owner, a zero delay makes replacement immediate.
+Otherwise a fresh authorization replaces any queued entry, even a ready or expired one, and
+starts the full delay again.
 
-An accepted `recover_owner`, `cancel_recovery()`, `retire_recovery()` and a host's class replacement
-each increase the recovery nonce by one. Each owner-key change (an immediate recovery, a
-finalization or a manual rotation) increases the generation by one. A finalization or a manual
-rotation leaves the nonce unchanged; an immediate recovery is an accepted `recover_owner`, so it
-increases both.
-All of them set the anchor block to the current block. `OidcRecoveryCanceled` is emitted whenever
-any of these clears a queued entry, except finalization, so a manual rotation can emit it while
-advancing only the generation. Do not infer the nonce from events: read the next nonce, generation
-and anchor block from `recovery_state()`. The revocation epoch belongs to the verifier's registry:
-proofs and queued entries made under an older epoch fail.
+Anyone can call `finalize_recovery(new_key)` from `ready_at` through `expires_at` inclusive
+while the live key equals `replaced_key` and the registry epoch matches. No new proof or token
+is needed. Expired and revoked entries remain visible until cleared or replaced.
 
-The owner can send self-calls to `cancel_recovery` or `retire_recovery`. Cancellation clears the
-queue and invalidates outstanding proofs even when the queue is empty. The same owner key and
-generation stay installed. Retirement also clears the identity permanently under a compatible class.
-Manual key rotation uses the standard account ownership-acceptance signature, clears the queue and
-advances the generation. An unused SRC9 authorization signed by a displaced key may become
-executable again if that key is reinstalled and its caller, execution-window, nonce and signature
-checks still pass. See the [trust model](../oidc/README.md#trust-model) before enabling recovery.
+Events show every change. Read the views for current values at the same block.
 
-The wallet generates and keeps the new key itself, constructs the recovery nonce itself and accepts
-only OAuth responses bound to a sign-in it started. It never proves for a key or nonce supplied from
-outside: a dApp that supplied the key could also supply the acceptance signature and become the
-owner, immediately on a keyless account, while the token and pepper never leave the wallet.
+- `recovery_state()` returns `RecoveryState { identity, verifier, generation, recovery_nonce, anchor_block }`.
+- `pending_recovery()` returns `PendingRecovery { new_key, replaced_key, ready_at, expires_at, epoch }`.
+  All five fields are zero for an empty queue. Compare the entry with `get_public_key()`, the
+  block timestamp and the current verifier's `revocation_epoch()`.
 
-The owner key signs every request with full authority, including owner management. A wallet that
-signs requests for dApps, whether shared across dApps or run by a single integrator, must never sign
-a raw or opaque hash for a dApp. It must refuse dApp-originated invokes and SRC9 outside executions
-that call the account itself for `set_public_key`, `setPublicKey`, `cancel_recovery`,
-`retire_recovery` or `upgrade`, including nested calls and SNIP-12 typed data shaped as an SRC9
-message. Session keys are not part of this library yet; per-transaction signing works without them.
+Every owner change increments the generation. Each successful `recover_owner`,
+`cancel_recovery`, `set_verifier`, `retire_recovery` or preset upgrade increments the recovery
+nonce. Both kinds of change set the anchor to the current block. Finalization and manual
+rotation leave the nonce unchanged.
+
+| Field | What it prevents |
+| --- | --- |
+| `generation` | Reuse of a recovery acceptance signature or generation-bound delegation from a previous ownership period, even if the displaced key returns (A → B → A). |
+| `recovery_nonce` | Reuse of consumed or withdrawn recovery authorizations while the owner stays the same. It distinguishes invalidations in the same block, which share an anchor. |
+| Anchor hash | Tokens issued in advance for predictable future counters. This relies on the transition block hash being unpredictable before the block closes. After a transition, proof settlement must wait ten blocks and depends on `get_block_hash`. |
+
+Two Google sign-ins are needed because the pepper service requires a separate `pepper-v1.`
+challenge. The second token authorizes recovery. State binding alone needs only one token.
+
+The owner can make these self-calls. Each clears the queue, advances the nonce and updates
+the anchor without changing the owner key or generation.
+
+- `cancel_recovery()` invalidates outstanding authorizations even when the queue is empty.
+- `set_verifier(new_verifier)` requires active recovery and a nonzero address. It stores the
+  new verifier and emits `OidcVerifierChanged` with the indexed address.
+- `retire_recovery()` permanently clears the identity.
+
+Discarding an entry first emits `OidcRecoveryCanceled` with its indexed `new_key`.
+`recover_owner` advances the nonce and emits `OidcOwnerRecovered` on installation or
+`OidcRecoveryQueued` on queueing, including replacement. Finalization consumes the entry
+without a cancellation.
+
+Only `cancel_recovery` (even when empty), `set_verifier`, `retire_recovery` and preset upgrades
+emit `OidcRecoveryInvalidated(recovery_nonce, anchor_block)`. An upgrade emits
+`OidcRecoveryCanceled` if queued, then `OidcRecoveryInvalidated`, then `Upgraded`.
+
+Manual rotation uses the standard account ownership-acceptance signature and clears the queue.
+An unused SRC9 authorization signed by a displaced key may become executable again if that key
+returns and the caller, execution-window, nonce and signature checks still pass.
+See the [trust model](../oidc/README.md#trust-model) before enabling recovery.
+
+The wallet generates and keeps the new key, computes the token nonce and accepts only responses
+to sign-ins it started. A dApp that supplies a key can also supply its acceptance signature and
+take control on first installation without learning the token or pepper.
+
+The owner key carries full account authority. Refuse raw or opaque hashes and dApp requests
+that reach `set_public_key`, `setPublicKey`, `cancel_recovery`, `set_verifier`, `retire_recovery`
+or `upgrade` by self-call. Check nested calls and SRC9 outside executions, including SNIP-12 typed data.
 
 #### Preset
 
-`OidcRecoveryAccountUpgradeable` combines Stark-curve signing, SRC9 v2 outside execution and owner
-recovery. The canonical address is the wallet's rule: a UDC deployment with the identity as the
-salt and sole constructor argument and `not_from_zero = false`. The contracts do not enforce the
-salt. Derive and check the canonical address under every published enrollment class, including
-classes retired from new enrollment. The address does not depend on the deployer, so anyone can
-deploy the preset for a known identity, and such a deployment starts without a key. Use an
-account that has an installed key. Otherwise install the first key under the single currently
-active class: resume at its canonical address if an ownerless account with matching identity,
-zero counters and anchor, and an empty queue is there, or deploy one. Ignore ownerless accounts
-under other classes; anyone can create them. The enrollment class hash is
-part of the address derivation. The preset starts with key zero and has no `__validate_deploy__`
-entry point. Native transaction and SRC9 validation require an installed key.
+The experimental `OidcRecoveryAccountUpgradeable` preset combines Stark-curve signing, SRC9 v2
+and OIDC recovery. Its `constructor(identity, verifier)` stores both nonzero arguments and
+starts with key zero. There is no `__validate_deploy__`. Native and SRC9 validation require
+an installed key.
 
-A payer the wallet chooses can deploy and call `recover_owner` in one invoke carrying the SNIP-36
-proof and its facts. The first key installs immediately. Later recoveries wait 48 hours and can be
-finalized during the following seven days, including both endpoints. The proof base block can be at
-most 1,000 blocks old when the recovery transaction executes, so leave time for inclusion.
-The delay protects only this queued path. Monitor
-`OidcRecoveryQueued` with an alert the signing origin does not control, so an owner with a copy of
-the key outside that origin can cancel an unexpected recovery before it finalizes.
+Deploy through the UDC with salt `identity`, `not_from_zero = false` and calldata
+`[identity, verifier]`. Wallets must retain the enrollment class hash and **original verifier**
+to derive the counterfactual address, even after `set_verifier`. Use the stored verifier for
+proofs and epoch reads. The identity is immutable so wallets can discover the account without
+an indexer. To change it, deploy a new account with the new identity, move the assets and
+retire recovery on the old account.
 
-The owner can upgrade through an authorized self-call. The preset clears the queue, advances
-the recovery nonce and updates the anchor before replacing its class. A zero class hash reverts
-with `Class hash cannot be zero`. Upgrade to compatible classes that preserve the signer and
-recovery storage and enforce the same host requirements. The class enrolls only at deployment.
-An account that never enrolled under a compatible recovery class keeps identity zero when
-upgraded into it, so `recover_owner` fails with `OidcRecovery: retired` and `IOidcRecovery` is not
-registered, and it signs only with a key the previous class left in `Account_public_key`, which
-`EthAccountUpgradeable` does not use. Do not upgrade an account class without compatible
-recovery state into `OidcRecoveryAccountUpgradeable`. An account that returns from a compatible
-recovery class keeps its enrollment.
+Check every published enrollment class and verifier pair for an installed key. Anyone can
+deploy at the canonical address. If no key is installed, use the active pair for first
+installation. Resume only with matching identity and verifier, zero counters and anchor and
+an empty queue. Ignore ownerless accounts under other pairs.
 
-The class fixes the verifier, the verifier fixes the registry and the executor, and the token profile, the proof-output markers and the maximum proof age are fixed with them. Only the owner key can move an account to another class:
+A payer can deploy and install the first key in one invoke. Later recoveries wait 48 hours
+and can be finalized during the following seven days. Monitor `OidcRecoveryQueued` through
+an independent alert so the owner can cancel an unexpected recovery before it finalizes.
+The preset caps proof age (`MAX_PROOF_AGE_BLOCKS`) at 1,000 blocks at settlement, about 33
+minutes at two seconds per block. Faster blocks shorten that time. The limit will be sized
+from a measured end-to-end proving and settlement flow before release.
+
+Only the owner can authorize an upgrade by self-call. Use compatible classes that preserve
+signer and recovery storage. Upgrading into this class skips the constructor and cannot
+enroll an existing account. Without prior enrollment, the identity and verifier are unset,
+`IOidcRecovery` is unregistered and signing depends on `Account_public_key`. Do not upgrade
+an account with incompatible signer or recovery storage into this preset.
+
+**Proof-output version.** Recovery depends on the network continuing to support
+`VIRTUAL_SNOS0`. If the network replaces this version, this class can no longer install a
+first key or accept a new recovery. An installed owner can upgrade the account. An already
+queued recovery can still finalize because it needs no proof. Without the key or a viable
+queued recovery, funds may become permanently inaccessible. No administrator can migrate
+the account.
 
 | Change | Owner with the key | Owner without the key, nothing queued | Recovery already queued |
 | --- | --- | --- | --- |
-| The registry stops answering | Keeps signing and can upgrade to a class whose verifier uses another registry | Cannot recover | Cannot finalize: finalization reads the epoch through the verifier |
-| The revoker advances the epoch | Unaffected | Proves again under the new epoch | Fails with `OidcRecovery: revoked`; queue it again with a new proof |
-| The verifier, the executor or the token profile must change | Upgrades to a class that pins the replacement | Can recover only while the pinned verifier and executor still accept its token | Finalizes while the registry answers |
-| The network changes the proof-output markers or stops accepting the V1 proofs | Unaffected | Cannot recover on this class | Finalizes while the registry answers |
-| Proving takes longer than the maximum proof age allows | Can upgrade to a class with a longer limit | Cannot recover | Unaffected |
-| The OAuth client, the pepper or the hosted origin is lost | Keeps signing; after losing the origin, only with an independent copy of the key or another signing path | Cannot start a recovery | Finalizes while the registry answers |
+| Registry stops answering | Can select a verifier with another registry using `set_verifier` | Cannot recover | Cannot finalize without the epoch read |
+| Revoker advances the epoch | Can still sign | Needs a new proof under the new epoch | Fails with `OidcRecovery: revoked`. Queue again with a new proof |
+| Verifier, executor or token profile must change | Can select a compatible verifier with `set_verifier` | Depends on the current verifier, executor and token profile | Can finalize if the epoch remains available and unchanged |
+| Network drops `VIRTUAL_SNOS0` or V1 proofs | Can upgrade to a compatible class | Cannot recover on this class | Can finalize without a proof |
+| Proving exceeds the proof-age limit | Can upgrade to a class with a longer limit | Cannot recover within the limit | Proof age no longer matters |
+| OAuth client, pepper or hosted origin is lost | Can sign if the key remains accessible | Cannot start a recovery | Can finalize without a new token |
 
-A queued recovery finalizes only while its epoch, generation and window stay valid. No contract mechanism restores recovery for an owner without the key. Announce such a change early enough for owners who can still sign to upgrade or export their key.
+Finalization always requires a matching live key and epoch within the inclusive window.
+Changing the verifier or upgrading clears the queue. Announce changes while owners can still
+sign to switch verifiers, upgrade or export their key.
 
 The preset exposes
 [`OidcRecoveryAccountUpgradeableABI`](../presets/src/interfaces/oidc_recovery_account.cairo),
@@ -305,26 +327,22 @@ including `IOidcRecovery`. See the [trust model](../oidc/README.md#trust-model) 
 #### Custom accounts
 
 - Compose `AccountComponent`, `SRC5Component` and `OidcRecoveryComponent`. In the constructor,
-  call `account.initializer(0)` and `oidc_recovery.initializer(identity)` once with a nonzero
-  identity. The latter registers `IOIDC_RECOVERY_ID` with SRC5 and reverts with
-  `OidcRecovery: initialized` once an identity was enrolled or retired or the owner generation
-  or recovery nonce advanced. Use block numbers above zero for
-  activation because zero is the uninitialized anchor sentinel.
+  call `account.initializer(0)` once, then `oidc_recovery.initializer(identity, verifier)`
+  once with a nonzero identity and verifier. This registers `IOIDC_RECOVERY_ID` with SRC5.
+  Reinitialization after enrollment, retirement, rotation or a nonce advance reverts with
+  `OidcRecovery: initialized`. Activate after block zero, which denotes an unset anchor.
 - Embed `OidcRecoveryImpl`, `PublicKeyImpl` and `PublicKeyCamelImpl` from `OidcRecoveryComponent`.
   Use the individual native account implementations for validation and execution. Keep the native
-  key setters, `AccountMixinImpl`, and direct calls to `AccountComponent::_set_public_key` out of
-  the host, so every owner change advances the generation and updates the freshness anchor. On
-  Scarb 2.21.0, embedding a native setter or getter impl next to the component's fails to compile
-  with a duplicate entry point; embedding it instead of the component's compiles, so this remains
-  a requirement on the host.
-- Implement `ImmutableConfig` with a qualified, fixed verifier. The configuration check rejects only
-  a zero verifier, a delay above `2^32` seconds, a finalization window of zero or above `2^32`
-  seconds and a maximum proof age below ten blocks. Those bounds are not deployment guidance: a
-  one-second window can fall between two blocks, and a ten-block proof age leaves a single eligible
-  inclusion height, so either can leave a user who lost their key unable to recover. Size both for
-  the target network's block cadence, proving time and submission latency before declaring the
-  class; the preset's seven-day window and 1,000-block proof age are the reference. Preserve the
-  eight `OidcRecovery_*` storage fields and their types in compatible classes.
+  key setters, `AccountMixinImpl` and direct account key writes out of the host. Component
+  rotations clear the queue and advance the generation. Whatever public-key implementation
+  the host embeds, finalization rejects a live key different from `replaced_key`. Rotations
+  that bypass the component can leave the queue intact through A → B → A. The owner should
+  cancel the entry explicitly in that case.
+- Implement `ImmutableConfig` with a delay of 0 through `2^32` seconds, a finalization window
+  of 1 through `2^32` seconds and a maximum proof age of at least ten blocks. Size these for
+  block cadence, proving and submission latency. A one-second window can fall between blocks
+  and a ten-block proof age leaves only one eligible height. Preserve the six `OidcRecovery_*`
+  storage members and their packed layouts across compatible upgrades.
 - Restrict owner management to owner-authorized self-calls. Bind any delegated authority to the
   owner generation and prevent it from reaching owner management or class replacement, including
   through self-calls. Route OIDC recovery storage writes through the component. Before every class
@@ -334,8 +352,9 @@ including `IOidcRecovery`. See the [trust model](../oidc/README.md#trust-model) 
 
 | Error constant | Revert reason | Condition |
 | --- | --- | --- |
-| `RECOVERY_RETIRED` | `OidcRecovery: retired` | Recovery or retirement after retirement |
+| `RECOVERY_RETIRED` | `OidcRecovery: retired` | Recovery, verifier change or retirement after retirement |
 | `INVALID_IDENTITY` | `OidcRecovery: invalid identity` | Zero identity at enrollment |
+| `INVALID_VERIFIER` | `OidcRecovery: invalid verifier` | Zero verifier at enrollment or in `set_verifier` |
 | `INVALID_NEW_KEY` | `OidcRecovery: invalid new key` | Proposed key is zero or equals the current key |
 | `NO_PROOF_FACTS` | `OidcRecovery: no proof facts` | Transaction proof-facts span is empty |
 | `MALFORMED_PROOF_FACTS` | `OidcRecovery: malformed facts` | Envelope decoding, trailing data or marker check failed |
@@ -347,7 +366,7 @@ including `IOidcRecovery`. See the [trust model](../oidc/README.md#trust-model) 
 | `RECOVERY_NOT_READY` | `OidcRecovery: not ready` | Block time precedes `ready_at` |
 | `RECOVERY_EXPIRED` | `OidcRecovery: expired` | Block time is after `expires_at` |
 | `REVOKED_SINCE_QUEUED` | `OidcRecovery: revoked` | Live verifier epoch differs from the queued epoch |
-| `STALE_PENDING_RECOVERY` | `OidcRecovery: stale pending` | Live owner generation differs from the queued generation |
+| `STALE_PENDING_RECOVERY` | `OidcRecovery: stale pending` | Live owner key differs from `replaced_key` |
 | `ANCHOR_NOT_AVAILABLE` | `OidcRecovery: anchor missing` | Stored anchor block hash is unavailable or zero |
 | `INVALID_CONFIG` | `OidcRecovery: invalid config` | Immutable configuration violates the enrollment bounds |
 | `ALREADY_INITIALIZED` | `OidcRecovery: initialized` | Initializer called after enrollment, retirement, a key rotation or a recovery nonce advance |

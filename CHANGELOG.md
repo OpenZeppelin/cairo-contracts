@@ -11,13 +11,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `OidcRecoveryComponent` for proof-authorized first owner installation, delayed recovery,
-  owner cancellation and permanent retirement (#1795)
-- `OidcRecoveryAccountUpgradeable` preset with OIDC recovery, SRC9 and class upgrades, and
-  `OidcRecoveryAccountUpgradeableABI` (#1795)
-- `IOidcRecovery`, `IOIDC_RECOVERY_ID`, and `IOidcRecoveryVerifier` (#1795)
-- `openzeppelin_oidc` package with `OidcRecoveryVerifier`, `ProverExecutor`, `IProverExecutor`,
-  and `IJwkRegistryReader` for SNIP-36 Google ID token recovery proofs (#1795)
+- **Experimental** OIDC recovery with `OidcRecoveryComponent`, the `openzeppelin_oidc` verifier
+  package and the `OidcRecoveryAccountUpgradeable` preset. In SNIP-36 Phase 1, only L2 consensus
+  verifies the client proof. Do not use these for significant funds until the Starknet OS and
+  L1 verify the proof in Phase 2. (#1795)
+  - `OidcRecoveryComponent` supports first key installation, delayed recovery, cancellation,
+    owner-authorized verifier changes and permanent retirement.
+  - `OidcRecoveryAccountUpgradeable` and `OidcRecoveryAccountUpgradeableABI` combine recovery,
+    SRC9 and class upgrades.
+  - `openzeppelin_oidc` provides `OidcRecoveryVerifier`, `ProverExecutor` and `IProverExecutor`
+    for RS256 ID tokens from issuers with active registry keys.
+- `IOidcRecovery`, `IOIDC_RECOVERY_ID`, `RecoveryState`, `PendingRecovery`, `IOidcRecoveryVerifier`,
+  `IJwkRegistryReader` and `Rsa2048Modulus` in `openzeppelin_interfaces` (#1795)
+- `_replace_public_key(current_public_key, new_public_key)` in `AccountComponent::InternalImpl`
+  emits `OwnerRemoved` followed by `OwnerAdded`. The caller must supply the stored signer,
+  authorize the change and validate the new key. (#1795)
 - `Falcon512AccountComponent`, `Falcon512SignatureVerifier`, `Falcon512ShakeVerifier`, and
   `Falcon512ShakeDirectVerifier` for Falcon-512 account validation (#1730, #1759, #1784)
 - `Falcon512ShakeAccountUpgradeable` and `Falcon512ShakeDirectAccountUpgradeable` presets with

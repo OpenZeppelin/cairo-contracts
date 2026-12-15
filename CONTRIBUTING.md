@@ -197,8 +197,9 @@ git diff -- packages/oidc/tests/vectors
 git status --short packages/oidc/tests/vectors
 ```
 
-The RSA product generator checks all 576 limb products and their order in the 47 output
-coefficients. To change the unrolled multiplication, edit the generator and regenerate
+The RSA product generator writes the 22-limb product (484 limb products) and the square (231
+doubled cross products and 22 diagonal products), each with 43 output coefficients. To change
+the unrolled multiplication, edit the generator and regenerate
 `packages/oidc/src/rsa/unrolled_product.cairo` with the workspace's Scarb version.
 
 ```sh

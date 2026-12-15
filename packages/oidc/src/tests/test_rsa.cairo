@@ -2,6 +2,7 @@
 // OpenZeppelin Contracts for Cairo v4.0.1 (oidc/src/tests/test_rsa.cairo)
 
 use openzeppelin_interfaces::oidc_recovery::Rsa2048Modulus;
+use crate::rsa::unrolled_product::{product, square};
 use crate::rsa::{
     check_reduction, check_signature_below_modulus, decode_modulus, read_chunks, verify,
 };
@@ -305,6 +306,16 @@ fn test_signature_greater_than_modulus() {
     let t = token("initial");
     let w = fixture("signature_above_modulus");
     check(t, w);
+}
+
+#[test]
+fn test_square_matches_product_at_maximal_limbs() {
+    let mut words = array![];
+    words.append_span([0xffffffffffffffffffffffff; 21].span());
+    words.append_span([0xffffffff, 0, 0].span());
+    let mut words = words.span();
+    let a = read_chunks(ref words, 'BAD_RSA_HINT');
+    assert_eq!(square(a), product(a, a));
 }
 
 #[test]

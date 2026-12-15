@@ -16,9 +16,9 @@
 
 use core::sha256::compute_sha256_byte_array;
 use openzeppelin_interfaces::oidc_recovery::Rsa2048Modulus;
-use crate::rsa::unrolled_product::product;
+use crate::rsa::unrolled_product::{product, square};
 
-mod unrolled_product;
+pub(crate) mod unrolled_product;
 
 const LIMBS: usize = 24;
 const REDUCTIONS: usize = 17;
@@ -60,12 +60,11 @@ pub(crate) fn verify(key: Rsa2048Modulus, witness: Span<felt252>, message: @Byte
     for i in 0..REDUCTIONS {
         let q = read_chunks(ref witness, Errors::BAD_RSA_HINT);
         let r = read_chunks(ref witness, Errors::BAD_RSA_HINT);
-        let b = if i == REDUCTIONS - 1 {
-            s
+        if i == REDUCTIONS - 1 {
+            check_reduction(x, s, q, n, r);
         } else {
-            x
-        };
-        check_reduction(x, b, q, n, r);
+            check_square_reduction(x, q, n, r);
+        }
         x = r;
     }
     assert(witness.is_empty(), Errors::BAD_RSA_HINT);
@@ -107,16 +106,33 @@ pub(crate) fn read_chunks(ref source: Span<felt252>, err: felt252) -> Span<felt2
 
 /// Panics with `BAD_SIGNATURE` unless `r < n` and `a * b == q * n + r` over the integers.
 ///
-/// All inputs come from `read_chunks`, so every limb is below 2^96 and only 22 limbs are nonzero.
-/// Each product column is then a sum of at most 22 terms below 2^192. Normalizing adds an incoming
-/// carry below 23 * 2^96 and one limb of `r` below 2^96, so every value is below
-/// 23 * 2^192 < 2^197, far below the field modulus. The sums are therefore exact integers, and
-/// equal canonical limbs, including the final carry, mean equal integers.
+/// With B = 2^96, `read_chunks` checks that the first 22 limbs are below B and the last two
+/// are zero. Limb 21 is below 2^32, so every operand is below 2^2048.
+/// Each of the 43 product columns sums at most 22 terms below B^2. In a square, doubling
+/// the cross-term sum counts each off-diagonal pair twice and the diagonal is added once,
+/// so the same bound holds for every partial sum and the full column.
+///
+/// Starting at zero, a carry below 23B and an extra limb below B give a total below
+/// 22B^2 + 24B < 23B^2 < 2^197, below the field modulus (> 2^251). Dividing by B thus
+/// gives the exact next carry below 23B. Both sides are below 2^4096 since the operands
+/// and r are below 2^2048, so the final carry at B^43 = 2^4128 is zero. Comparing the
+/// 43 normalized limbs and the appended carry therefore checks equality over the integers.
 pub(crate) fn check_reduction(
     a: Span<felt252>, b: Span<felt252>, q: Span<felt252>, n: Span<felt252>, r: Span<felt252>,
 ) {
     assert(lt(r, n), Errors::BAD_SIGNATURE);
-    let lhs = normalize(product(a, b).span(), [].span());
+    check_product_identity(product(a, b).span(), q, n, r);
+}
+
+fn check_square_reduction(a: Span<felt252>, q: Span<felt252>, n: Span<felt252>, r: Span<felt252>) {
+    assert(lt(r, n), Errors::BAD_SIGNATURE);
+    check_product_identity(square(a).span(), q, n, r);
+}
+
+fn check_product_identity(
+    coeffs: Span<felt252>, q: Span<felt252>, n: Span<felt252>, r: Span<felt252>,
+) {
+    let lhs = normalize(coeffs, [].span());
     let rhs = normalize(product(q, n).span(), r);
     assert(lhs == rhs, Errors::BAD_SIGNATURE);
 }

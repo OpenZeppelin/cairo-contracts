@@ -112,11 +112,10 @@ pub const PROVER_L2_GAS: u64 = VALIDATE_MAX_SIERRA_GAS + EXECUTE_MAX_SIERRA_GAS;
 
 /// Most execution gas any proof in these tests may use: 80% of `EXECUTE_MAX_SIERRA_GAS`.
 ///
-/// Measured execution: about 11.7% of the cap for `initial`, 56.9% for a 512-byte header and a
-/// 2048-byte payload padded with one string, and 65.5% for `signed_header_512_payload_2048`, the
-/// most expensive accepted token found: its header repeats the member `"":null` and its payload
-/// holds the required claims and an array of `null`. Cost is linear in the segment sizes.
-/// Validation uses about 4 * 10^6 gas.
+/// Measured execution: about 11% of the cap for a token of typical size such as `initial`, and
+/// 64.8% for `signed_header_512_payload_2048`, the most expensive accepted token found: its header
+/// repeats the member `"":null` and its payload holds the required claims and an array of `null`.
+/// Cost is linear in the segment sizes. Validation uses about 4 * 10^6 gas.
 pub const PROVING_MARGIN_GAS: u64 = EXECUTE_MAX_SIERRA_GAS / 10 * 8;
 
 /// The three V3 resource bounds with zero prices: `PROVER_L2_GAS` of L2 gas and nominal L1

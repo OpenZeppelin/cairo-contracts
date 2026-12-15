@@ -171,6 +171,10 @@ unusable one cannot be undone.
 - A valid bundle is not unique. For `0 < s < ORDER`, `(r, ORDER - s)` also verifies, where `ORDER`
   is the STARK-curve subgroup order. A relayer can also drop surplus records while keeping `n`
   at or above the quorum. Do not use signature bytes as an identifier.
+- A bundle is not bound to one hash. A bundle for `h` also verifies for every `felt252` congruent
+  to `h` or `-h` modulo `ORDER`, such as `ORDER - h` when `h < ORDER`. A zero hash verifies
+  without any signer's private key. Pass only hashes from a collision-resistant hash function,
+  such as transaction hashes or SNIP-12 message hashes, never a raw value chosen by another party.
 - One invalid record rejects the whole bundle, so verify partial signatures off-chain before
   aggregating them.
 - `is_valid_signature` checks a raw hash. Another account can accept the same bundle if its

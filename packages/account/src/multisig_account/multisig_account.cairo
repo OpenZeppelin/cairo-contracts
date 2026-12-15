@@ -11,6 +11,13 @@
 /// version felt followed by an array of signer records, so clients can build it with standard
 /// calldata serialization.
 ///
+/// Signature validation does not bind a signature to one hash. Verification reduces the hash
+/// modulo the curve order and identifies each public key only by its x-coordinate, so a signature
+/// for `hash` also validates every `felt252` congruent to `hash` or to `-hash` modulo the curve
+/// order. A zero hash validates without any signer's private key. Pass only hashes produced by a
+/// collision-resistant hash function, such as transaction hashes or SNIP-12 message hashes, and
+/// never validate a raw value chosen by another party.
+///
 /// Signer and quorum updates are authorized through account self-calls, allowing the current
 /// signer quorum to manage the account configuration.
 #[starknet::component]
@@ -127,7 +134,8 @@ pub mod MultisigAccountComponent {
             self.validate_transaction()
         }
 
-        /// Verifies a signer quorum for `hash`.
+        /// Verifies a signer quorum for `hash`, which must come from a collision-resistant hash
+        /// function. See the component documentation.
         fn is_valid_signature(
             self: @ComponentState<TContractState>, hash: felt252, signature: Array<felt252>,
         ) -> felt252 {

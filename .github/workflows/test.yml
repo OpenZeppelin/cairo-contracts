@@ -49,8 +49,17 @@ jobs:
           git diff --exit-code -- packages/account/src/falcon_512/ntt
           test -z "$(git ls-files --others -- packages/account/src/falcon_512/ntt)"
 
-      - name: Generate OIDC test vectors
-        run: python3 packages/oidc/tests/scripts/generate_vectors.py
+      - name: Verify generated OIDC test vectors
+        run: |
+          python3 packages/oidc/tests/scripts/generate_vectors.py
+          git diff --exit-code -- packages/oidc/tests/vectors
+          test -z "$(git ls-files --others -- packages/oidc/tests/vectors)"
+
+      - name: Verify generated OIDC RSA product
+        run: |
+          python3 scripts/oidc/generate_rsa_product.py --write
+          git diff --exit-code -- packages/oidc/src/rsa
+          test -z "$(git ls-files --others -- packages/oidc/src/rsa)"
 
       - name: Cairo lint
         run: |

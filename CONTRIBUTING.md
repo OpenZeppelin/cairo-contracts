@@ -113,6 +113,8 @@ scarb build --workspace
 
 For coverage, install [cairo-coverage](https://github.com/software-mansion/cairo-coverage).
 The Falcon resource checker also requires Universal Sierra Compiler on `PATH`.
+The repository includes the [OIDC test vectors and RSA product](#oidc-verification-sources).
+You can run the tests directly after checkout.
 
 ## Verification
 
@@ -120,7 +122,6 @@ Run commands from the repository root. These commands mirror
 [the Cairo workflow](.github/workflows/test.yml):
 
 ```sh
-python3 packages/oidc/tests/scripts/generate_vectors.py
 scarb fmt --check --workspace
 scarb lint --workspace --test --deny-warnings
 snforge test --workspace --features fuzzing --fuzzer-runs 200 --skip falcon_512
@@ -128,8 +129,8 @@ snforge test --workspace --coverage
 cat packages/*/coverage/coverage.lcov > coverage.lcov
 ```
 
-The `openzeppelin_oidc` tests, including its end-to-end OIDC recovery account tests, read test
-vectors that are not committed; the first command generates them with the Python standard library.
+When changing OIDC fixtures or the unrolled RSA multiplication, regenerate the affected
+[OIDC verification sources](#oidc-verification-sources) and review the diff.
 
 Run the [Falcon checks](#falcon-verification-sources) as well when modifying the account,
 preset or generated arithmetic paths. Coverage alone does not test the production NTT path;
@@ -182,6 +183,31 @@ The script builds the `openzeppelin_presets` release artifacts and prints the `C
 
 Regenerate the testing package reference with `scarb doc -p openzeppelin_testing`. Its release
 workflow refreshes `packages/testing/docs`; see [RELEASING.md](RELEASING.md#testing-package-releases).
+
+## OIDC verification sources
+
+The `openzeppelin_oidc` tests read the [checked-in vectors](packages/oidc/tests/vectors/README.md),
+including the signed tokens for end-to-end account recovery. After changing the fixture inputs
+or their generator, regenerate the vectors and their `.generated` manifest from the repository root
+with the Python standard library.
+
+```sh
+python3 packages/oidc/tests/scripts/generate_vectors.py
+git diff -- packages/oidc/tests/vectors
+git status --short packages/oidc/tests/vectors
+```
+
+The RSA product generator checks all 576 limb products and their order in the 47 output
+coefficients. To change the unrolled multiplication, edit the generator and regenerate
+`packages/oidc/src/rsa/unrolled_product.cairo` with the workspace's Scarb version.
+
+```sh
+python3 scripts/oidc/generate_rsa_product.py --write
+git diff -- packages/oidc/src/rsa
+```
+
+Include the regenerated files with the generator changes. CI reruns both generators and fails
+if either output directory contains a diff or an untracked file.
 
 ## Falcon verification sources
 

@@ -9,6 +9,7 @@ pub mod falcon_512;
 pub mod math;
 pub mod mocks;
 pub mod multisig_account;
+pub mod oidc_recovery;
 pub mod ownable;
 pub mod upgrades;
 pub mod vesting;

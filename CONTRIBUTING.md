@@ -99,11 +99,11 @@ We may close low-effort AI output without further explanation.
 ## Development setup
 
 Install Scarb and Starknet Foundry using the versions in [Scarb.toml](Scarb.toml):
-`workspace.package.scarb-version` pins Scarb (and its bundled Cairo compiler), and
+`workspace.tool.openzeppelin.scarb-version` pins Scarb (and its bundled Cairo compiler), and
 `workspace.dependencies.snforge_std` pins the matching `snforge` version. The manifests also
 specify each package's Cairo edition. Rust and Cargo are required for workspace builds and
 tests because `test_common` depends on the Rust macro plugin. Node.js and npm are needed for
-Markdown linting; Python 3 is needed for the repository scripts.
+Markdown linting; Python 3.11 or later is needed for the repository scripts.
 
 ```sh
 scarb --version
@@ -113,6 +113,8 @@ scarb build --workspace
 
 For coverage, install [cairo-coverage](https://github.com/software-mansion/cairo-coverage).
 The Falcon resource checker also requires Universal Sierra Compiler on `PATH`.
+The repository includes the [OIDC test vectors and RSA product](#oidc-verification-sources).
+You can run the tests directly after checkout.
 
 ## Verification
 
@@ -126,6 +128,9 @@ snforge test --workspace --features fuzzing --fuzzer-runs 200 --skip falcon_512
 snforge test --workspace --coverage
 cat packages/*/coverage/coverage.lcov > coverage.lcov
 ```
+
+When changing OIDC fixtures or the unrolled RSA multiplication, regenerate the affected
+[OIDC verification sources](#oidc-verification-sources) and review the diff.
 
 Run the [Falcon checks](#falcon-verification-sources) as well when modifying the account,
 preset or generated arithmetic paths. Coverage alone does not test the production NTT path;
@@ -172,10 +177,38 @@ python3 scripts/generate_class_hashes.py
 
 The script builds the `openzeppelin_presets` release artifacts and prints the `CLASS_HASH_SCARB_VERSION` and `CLASS_HASHES` constants for every current preset. Copy them into the corresponding `content/contracts-cairo/<version>/utils/constants.js` file in the documentation repository and update the preset table when its entries change. Pass `--no-build` to reuse existing release artifacts.
 
+`OidcRecoveryAccountUpgradeable` takes the identity and the verifier address as constructor arguments, so its class hash is the same on every network. [RELEASING.md](RELEASING.md#social-login-deployments) describes the per-network verifier deployments.
+
 ### Testing package API documentation
 
 Regenerate the testing package reference with `scarb doc -p openzeppelin_testing`. Its release
 workflow refreshes `packages/testing/docs`; see [RELEASING.md](RELEASING.md#testing-package-releases).
+
+## OIDC verification sources
+
+The `openzeppelin_oidc` tests read the [checked-in vectors](packages/oidc/tests/vectors/README.md),
+including the signed tokens for end-to-end account recovery. After changing the fixture inputs
+or their generator, regenerate the vectors and their `.generated` manifest from the repository root
+with the Python standard library.
+
+```sh
+python3 packages/oidc/tests/scripts/generate_vectors.py
+git diff -- packages/oidc/tests/vectors
+git status --short packages/oidc/tests/vectors
+```
+
+The RSA product generator writes the 22-limb product (484 limb products) and the square (231
+doubled cross products and 22 diagonal products), each with 43 output coefficients. To change
+the unrolled multiplication, edit the generator and regenerate
+`packages/oidc/src/rsa/unrolled_product.cairo` with the workspace's Scarb version.
+
+```sh
+python3 scripts/oidc/generate_rsa_product.py --write
+git diff -- packages/oidc/src/rsa
+```
+
+Include the regenerated files with the generator changes. CI reruns both generators and fails
+if either output directory contains a diff or an untracked file.
 
 ## Falcon verification sources
 

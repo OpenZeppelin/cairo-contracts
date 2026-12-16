@@ -163,8 +163,7 @@ pub mod AccountComponent {
             let current_owner = self.Account_public_key.read();
             self.assert_valid_new_owner(current_owner, new_public_key, signature);
 
-            self.emit(OwnerRemoved { removed_owner_guid: current_owner });
-            self._set_public_key(new_public_key);
+            self._replace_public_key(current_owner, new_public_key);
         }
     }
 
@@ -345,6 +344,19 @@ pub mod AccountComponent {
             let signature = tx_info.signature;
             assert(self._is_valid_signature(tx_hash, signature), Errors::INVALID_SIGNATURE);
             starknet::VALIDATED
+        }
+
+        /// Replaces the signer and emits `OwnerRemoved` followed by `OwnerAdded`.
+        /// The caller must pass the stored signer as `current_public_key`, authorize the change
+        /// and validate the new key.
+        #[inline(always)]
+        fn _replace_public_key(
+            ref self: ComponentState<TContractState>,
+            current_public_key: felt252,
+            new_public_key: felt252,
+        ) {
+            self.emit(OwnerRemoved { removed_owner_guid: current_public_key });
+            self._set_public_key(new_public_key);
         }
 
         /// Sets the public key without validating the caller.

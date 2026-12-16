@@ -21,6 +21,9 @@ List of interfaces, ABI traits and dispatchers.
 - `IFeltArrayPublicKeyCamel`
 - `IPublicKey`
 - `IPublicKeyCamel`
+- [`IOidcRecovery`](src/account/oidc_recovery.cairo) and its `IOIDC_RECOVERY_ID` for SRC5 discovery
+- [`IOidcRecoveryVerifier`](src/account/oidc_recovery.cairo) for recovery-token verification and live epoch reads
+- [`IJwkRegistryReader`](src/account/oidc_recovery.cairo) and `Rsa2048Modulus` for the issuer-key registry reads the verifier makes
 - `IMultisigAccount`
 - `IMultisigDeployable`
 - `IEthDeployable`

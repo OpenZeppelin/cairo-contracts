@@ -18,4 +18,15 @@ For contract customization and combination of modules you can use
 - [`Falcon512ShakeAccountUpgradeable`](src/falcon_512_shake_account.cairo)
 - [`Falcon512ShakeDirectAccountUpgradeable`](src/falcon_512_shake_direct_account.cairo)
 - [`MultisigAccountUpgradeable`](src/multisig_account.cairo)
+- [`OidcRecoveryAccountUpgradeable`](src/oidc_recovery_account.cairo) (experimental)
 - [`UniversalDeployer`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/udc#UniversalDeployer)
+
+### OIDC recovery
+
+> **Experimental.** In SNIP-36 Phase 1, only L2 consensus verifies the client proof.
+> Do not use this for significant funds until the Starknet OS and L1 verify the proof in Phase 2.
+
+Deploy `OidcRecoveryAccountUpgradeable` with `constructor(identity, verifier)`. Keep the
+original verifier address for discovery even if the owner later calls `set_verifier`.
+See the [preset guide](../account/README.md#preset) and
+[deployment requirements](../../RELEASING.md#social-login-deployments).

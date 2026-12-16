@@ -108,6 +108,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "openzeppelin_oidc"
+version = "4.0.1"
+dependencies = [
+ "openzeppelin_interfaces",
+ "openzeppelin_presets",
+ "openzeppelin_testing",
+ "snforge_std",
+]
+
+[[package]]
 name = "openzeppelin_presets"
 version = "4.0.1"
 dependencies = [

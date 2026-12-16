@@ -115,6 +115,33 @@ Forward-port release fixes and the final changelog to `main` when needed.
   instructions current; newly added guides may be absent from older release tags.
 - Index published audit reports with their exact reviewed commits in [audits/README.md](audits/README.md).
 
+## Social login deployments
+
+`OidcRecoveryAccountUpgradeable` takes the enrolled identity and the verifier address for that
+network as constructor arguments and fixes its recovery policy in the class, so its release class
+hash, printed by `scripts/generate_class_hashes.py` with the other presets, is the same on every
+network. So is the `OidcRecoveryVerifier` class.
+
+On each network, deploy the verifier with the qualified registry and deployed executor addresses
+as constructor arguments, in that order. Verify both addresses with the verifier's getters.
+Publish an append-only list of verifier deployments per network, including the verifier address,
+release version, registry address and administrator, and executor address. Indicate which verifier
+to use for new enrollments.
+
+Enroll accounts with `[identity, verifier]` as constructor calldata. Keep historical deployments
+discoverable because wallets need the original verifier address and enrollment class hash to
+derive an existing account's address, even after the owner calls `set_verifier`.
+See the [verifier deployment notes](packages/oidc/README.md#release-gate).
+
+`openzeppelin_interfaces` is versioned independently, and the published 2.2.0 has no
+`oidc_recovery` module. The workspace `path` dependencies hide this locally. The release that
+ships social login must publish a new `openzeppelin_interfaces` version and raise the minimum
+`openzeppelin_interfaces` requirement to that version in
+[`packages/account/Scarb.toml`](packages/account/Scarb.toml),
+[`packages/presets/Scarb.toml`](packages/presets/Scarb.toml) and
+[`packages/oidc/Scarb.toml`](packages/oidc/Scarb.toml). Bump these versions at release time, not
+in feature changes.
+
 ## Testing package releases
 
 `openzeppelin_testing` has its own version and [changelog](packages/testing/CHANGELOG.md).

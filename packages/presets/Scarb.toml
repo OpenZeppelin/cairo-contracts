@@ -10,7 +10,6 @@ keywords = [
 version.workspace = true
 edition.workspace = true
 cairo-version.workspace = true
-scarb-version.workspace = true
 authors.workspace = true
 description.workspace = true
 documentation.workspace = true
@@ -39,19 +38,20 @@ openzeppelin_testing = { path = "../testing" }
 openzeppelin_test_common = { path = "../test_common" }
 
 [features]
+fuzzing = []
 # Enables the Falcon preset integration tests; requires the release compiler profile.
 falcon_presets_tests = []
 
 [lib]
 
 [[target.starknet-contract]]
-allowed-libfuncs-list.name = "experimental"
 sierra = true
 casm = false
 
 [[test]]
 name = "openzeppelin_presets_unittest"
 build-external-contracts = [
+    "openzeppelin_test_common::mocks::oidc_recovery::OidcRecoveryVerifierMock",
     "openzeppelin_test_common::mocks::account::DualCaseAccountMock",
     "openzeppelin_test_common::mocks::account::SnakeAccountMock",
     "openzeppelin_test_common::mocks::account::SnakeEthAccountMock",

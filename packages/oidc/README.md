@@ -227,13 +227,14 @@ The executor uses the following errors.
 
 The [local regression check](src/tests/common.cairo) limits execution to 80% of the virtual
 OS cap of 1,110,000,000 Sierra gas. With `snforge` 0.64.0 `--tracked-resource cairo-steps`,
-a signed token of typical size took 1,089,961 steps in a test that checks its valid signature
-and then rejects its nonce. The bounds test took 5,587,851 steps for the largest accepted token
+a signed token of typical size took 1,090,043 steps in a test that checks its valid signature
+and then rejects its nonce. The bounds test took 5,588,332 steps for the largest accepted token
 and two tokens rejected over the bounds.
 Both counts cover whole tests including setup and exclude virtual OS overhead.
 
 The typical test already exceeds the small-proof circuit's trace size of `2^20` (1,048,576).
-Wallets need the large-proof path. The real prover run and its step budget are pending.
+Plan for the large-proof path until a real prover run measures a single proof, including virtual
+OS overhead, and sets the step budget.
 
 The verifier checks RSA reductions with field arithmetic. The 24-felt modulus and 864-felt
 witness retain Garaga's wire layout. To inspect builtins, compile the release classes with

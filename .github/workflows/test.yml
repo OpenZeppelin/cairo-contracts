@@ -84,7 +84,7 @@ jobs:
           test -s coverage.lcov
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@fb8b3582c8e4def4969c97caa2f19720cb33a72f # v6
+        uses: codecov/codecov-action@84b928902c8a96b3233d9019a0c1384c2a593d32 # v7.2.0
         with:
           files: ./coverage.lcov
           token: ${{ secrets.CODECOV_TOKEN }}

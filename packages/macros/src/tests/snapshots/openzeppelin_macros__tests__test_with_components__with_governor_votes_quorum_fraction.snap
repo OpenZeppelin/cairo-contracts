@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 2542
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -23,7 +23,7 @@ pub mod MyContract {
     component!(
         path: GovernorVotesQuorumFractionComponent,
         storage: governor_votes_quorum_fraction,
-        event: GovernorVotesQuorumFractionEvent,
+        event: GovernorVotesQuorumFractionEvent
     );
 
     impl GovernorVotesQuorumFractionInternalImpl =

@@ -1,11 +1,11 @@
 ## Account
 
-> **NOTE:** This document is better viewed at [https://docs.openzeppelin.com/contracts-cairo/api/account](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account)
+> **NOTE:** This document is better viewed at [https://docs.openzeppelin.com/contracts-cairo/api/account](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account)
 
 This crate provides components for building account contracts that interact with the network.
 
 - `AccountComponent` validates transactions from signatures over the
-  [STARK Curve](https://docs.starknet.io/architecture-and-concepts/cryptography/#the_stark_curve).
+  [STARK Curve](https://docs.starknet.io/learn/protocol/cryptography#the-stark-curve).
 
 - `EthAccountComponent` validates transactions from signatures over the
   [Secp256k1 curve](https://en.bitcoin.it/wiki/Secp256k1).
@@ -114,7 +114,7 @@ Sierra version or permitted libfuncs.
 
 ### Validation resources
 
-With Scarb 2.18.0 and Starknet Foundry 0.64.0, the reference-vector transaction validations use
+With Scarb 2.22.0 and Starknet Foundry 0.65.0, the reference-vector transaction validations use
 approximately 32 million Sierra gas for the hint strategy and 44 million for direct. Against
 Starknet's [documented 100 million validation-gas limit](https://docs.starknet.io/learn/cheatsheets/chain-info),
 that leaves roughly 68% and 56% headroom for these vectors. These measurements are not worst-case
@@ -148,8 +148,8 @@ with `n`. Callers can minimize validation work by supplying the smallest valid s
 Both the quorum and the signature record count are capped at `MAX_QUORUM` to limit validation
 work. The signer set itself is not capped.
 
-With Scarb 2.18.0 and Starknet Foundry 0.64.0, the 32-record reference-vector transaction
-validation uses approximately 4.7 million L2 gas, compared with the
+With Scarb 2.22.0 and Starknet Foundry 0.65.0, the 32-record reference-vector transaction
+validation uses approximately 4.6 million L2 gas, compared with the
 [100 million validation-gas limit](https://docs.starknet.io/learn/cheatsheets/chain-info).
 This measurement uses a matching deployment and signature-setup baseline; it is not a worst-case
 bound or a public-network deployment check. Recheck the complete validation path after adding
@@ -183,18 +183,18 @@ unusable one cannot be undone.
 
 ### Interfaces
 
-- [`ISRC6`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#ISRC6)
+- [`ISRC6`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#ISRC6)
 - [`IFeltArrayDeployable`](../interfaces/src/account/accounts.cairo)
 - [`IFeltArrayPublicKey`](../interfaces/src/account/accounts.cairo)
 - [`IFeltArrayPublicKeyCamel`](../interfaces/src/account/accounts.cairo)
 - [`IMultisigAccount`](../interfaces/src/account/accounts.cairo)
 - [`IMultisigDeployable`](../interfaces/src/account/accounts.cairo)
-- [`ISRC9_V2`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#ISRC9_V2)
+- [`ISRC9_V2`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#ISRC9_V2)
 
 ### Components
 
-- [`AccountComponent`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#AccountComponent)
-- [`EthAccountComponent`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#EthAccountComponent)
+- [`AccountComponent`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#AccountComponent)
+- [`EthAccountComponent`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#EthAccountComponent)
 - [`Falcon512AccountComponent`](src/falcon_512/account.cairo)
 - [`MultisigAccountComponent`](src/multisig_account/multisig_account.cairo)
-- [`SRC9Component`](https://docs.openzeppelin.com/contracts-cairo/3.x/api/account#SRC9Component)
+- [`SRC9Component`](https://docs.openzeppelin.com/contracts-cairo/4.x/api/account#SRC9Component)

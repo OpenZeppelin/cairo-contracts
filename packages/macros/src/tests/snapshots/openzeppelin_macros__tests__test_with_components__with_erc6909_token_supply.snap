@@ -1,5 +1,6 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 1599
 expression: result
 ---
 TokenStream:
@@ -41,7 +42,7 @@ pub mod MyToken {
     component!(
         path: ERC6909TokenSupplyComponent,
         storage: erc6909_token_supply,
-        event: ERC6909TokenSupplyEvent,
+        event: ERC6909TokenSupplyEvent
     );
     component!(path: SRC5Component, storage: src5, event: SRC5Event);
 

@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
-- Bump snforge to v0.65.0 and Cairo to 2.22.0
+- Bump snforge to v0.65.0 and Cairo to 2.22.0 (#1806)
 
 ## 6.11.0 (2026-09-30)
 

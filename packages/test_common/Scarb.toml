@@ -22,14 +22,14 @@ openzeppelin_access = { version = "4.1.0", path = "../access" }
 openzeppelin_account = { version = "4.1.0", path = "../account" }
 openzeppelin_finance = { version = "4.1.0", path = "../finance" }
 openzeppelin_governance = { version = "4.1.0", path = "../governance" }
-openzeppelin_interfaces = { version = "2.2.0", path = "../interfaces" }
+openzeppelin_interfaces = { version = "2.3.0", path = "../interfaces" }
 openzeppelin_introspection = { version = "4.1.0", path = "../introspection" }
 openzeppelin_macros = { path = "../macros" }
 openzeppelin_security = { version = "4.1.0", path = "../security" }
 openzeppelin_token = { version = "4.1.0", path = "../token" }
 openzeppelin_testing = { path = "../testing" }
 openzeppelin_upgrades = { version = "4.1.0", path = "../upgrades" }
-openzeppelin_utils = { version = "2.2.0", path = "../utils" }
+openzeppelin_utils = { version = "2.3.0", path = "../utils" }
 
 [lib]
 

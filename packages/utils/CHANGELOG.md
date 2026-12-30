@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2.3.0 (2026-12-30)
+
 ### Changed
 
 - Updated the Cairo and Scarb requirement to 2.22.0 (#1806).

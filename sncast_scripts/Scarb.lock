@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_interfaces"
-version = "2.2.0"
+version = "2.3.0"
 
 [[package]]
 name = "openzeppelin_introspection"
@@ -75,7 +75,7 @@ version = "4.1.0"
 
 [[package]]
 name = "openzeppelin_utils"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "openzeppelin_interfaces",
 ]

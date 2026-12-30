@@ -81,7 +81,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_interfaces"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "snforge_std",
 ]
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_utils"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "openzeppelin_interfaces",
  "openzeppelin_test_common",

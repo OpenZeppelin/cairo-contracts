@@ -9,8 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 2.3.0 (2026-12-30)
+
 ### Added
 
+- `IFeltArrayDeployable`, `IFeltArrayPublicKey`, `IFeltArrayPublicKeyCamel`, and
+  `FeltArrayAccountABI` interfaces for accounts whose public key is encoded as a felt array
+  (#1730)
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces for
   quorum-based STARK-curve accounts (#1745)
 

@@ -170,7 +170,8 @@ unusable one cannot be undone.
 
 - A valid bundle is not unique. For `0 < s < ORDER`, `(r, ORDER - s)` also verifies, where `ORDER`
   is the STARK-curve subgroup order. A relayer can also drop surplus records while keeping `n`
-  at or above the quorum. Do not use signature bytes as an identifier.
+  at or above the quorum. Do not use signature bytes as an identifier or replay key; base replay
+  protection on the signed hash or a nonce.
 - A bundle is not bound to one hash. A bundle for `h` also verifies for every `felt252` congruent
   to `h` or `-h` modulo `ORDER`, such as `ORDER - h` when `h < ORDER`. A zero hash verifies
   without any signer's private key. Pass only hashes from a collision-resistant hash function,

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (governance/src/votes/votes.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (governance/src/votes/votes.cairo)
 
 /// # Votes Component
 ///

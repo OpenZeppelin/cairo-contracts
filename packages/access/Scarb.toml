@@ -25,7 +25,7 @@ scarb.workspace = true
 [dependencies]
 starknet.workspace = true
 openzeppelin_interfaces = { version = "2.2.0", path = "../interfaces" }
-openzeppelin_introspection = { version = "4.0.1", path = "../introspection" }
+openzeppelin_introspection = { version = "4.1.0", path = "../introspection" }
 
 [dev-dependencies]
 assert_macros.workspace = true

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (governance/src/governor/governor.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (governance/src/governor/governor.cairo)
 
 /// # Governor Component
 ///

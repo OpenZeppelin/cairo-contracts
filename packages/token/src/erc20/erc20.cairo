@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (token/src/erc20/erc20.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (token/src/erc20/erc20.cairo)
 
 /// # ERC20 Component
 ///

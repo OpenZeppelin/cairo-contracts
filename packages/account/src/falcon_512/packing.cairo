@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (account/src/falcon_512/packing.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (account/src/falcon_512/packing.cairo)
 
 //! Base-`Q` packing of 512 `Z_q` coefficients into 29 `felt252` slots.
 //!

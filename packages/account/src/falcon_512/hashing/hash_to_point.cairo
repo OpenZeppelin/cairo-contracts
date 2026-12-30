@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1
+// OpenZeppelin Contracts for Cairo v4.1.0
 // (account/src/falcon_512/hashing/hash_to_point.cairo)
 
 //! SHAKE-256 hash-to-point for the Falcon-512 submission algorithm.

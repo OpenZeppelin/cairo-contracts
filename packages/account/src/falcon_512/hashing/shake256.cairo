@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (account/src/falcon_512/hashing/shake256.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (account/src/falcon_512/hashing/shake256.cairo)
 
 //! Pure-Cairo SHAKE-256 extendable-output function from FIPS 202, with a packed
 //! Keccak-f[1600] permutation.

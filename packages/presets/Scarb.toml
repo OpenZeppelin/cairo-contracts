@@ -22,13 +22,13 @@ scarb.workspace = true
 
 [dependencies]
 starknet.workspace = true
-openzeppelin_access = { version = "4.0.1", path = "../access" }
-openzeppelin_account = { version = "4.0.1", path = "../account" }
-openzeppelin_finance = { version = "4.0.1", path = "../finance" }
+openzeppelin_access = { version = "4.1.0", path = "../access" }
+openzeppelin_account = { version = "4.1.0", path = "../account" }
+openzeppelin_finance = { version = "4.1.0", path = "../finance" }
 openzeppelin_interfaces = { version = "2.2.0", path = "../interfaces" }
-openzeppelin_introspection = { version = "4.0.1", path = "../introspection" }
-openzeppelin_token = { version = "4.0.1", path = "../token" }
-openzeppelin_upgrades = { version = "4.0.1", path = "../upgrades" }
+openzeppelin_introspection = { version = "4.1.0", path = "../introspection" }
+openzeppelin_token = { version = "4.1.0", path = "../token" }
+openzeppelin_upgrades = { version = "4.1.0", path = "../upgrades" }
 openzeppelin_utils = { version = "2.2.0", path = "../utils" }
 
 [dev-dependencies]

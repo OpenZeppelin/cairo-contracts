@@ -24,9 +24,9 @@ scarb.workspace = true
 
 [dependencies]
 starknet.workspace = true
-openzeppelin_access = { version = "4.0.1", path = "../access" }
+openzeppelin_access = { version = "4.1.0", path = "../access" }
 openzeppelin_interfaces = { version = "2.2.0", path = "../interfaces" }
-openzeppelin_introspection = { version = "4.0.1", path = "../introspection" }
+openzeppelin_introspection = { version = "4.1.0", path = "../introspection" }
 openzeppelin_utils = { version = "2.2.0", path = "../utils" }
 
 [dev-dependencies]

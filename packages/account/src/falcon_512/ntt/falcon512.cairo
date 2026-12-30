@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (account/src/falcon_512/ntt/falcon512.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (account/src/falcon_512/ntt/falcon512.cairo)
 
 //! Falcon parameter set for the NTT engine: `q = 12289` and negacyclic ring `(x^n + 1)`.
 //! The generated root tables use the evaluation order expected by the accounts' packed

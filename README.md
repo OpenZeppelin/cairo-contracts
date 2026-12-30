@@ -15,7 +15,7 @@
 
 Install [Scarb](https://docs.swmansion.com/scarb/download), which includes the Cairo compiler.
 Use the toolchain specified in the
-[release manifest](https://raw.githubusercontent.com/OpenZeppelin/cairo-contracts/v4.0.1/Scarb.toml)
+[release manifest](https://raw.githubusercontent.com/OpenZeppelin/cairo-contracts/v4.1.0/Scarb.toml)
 for the version you install. For repository development and testing, follow
 [Development setup](CONTRIBUTING.md#development-setup).
 
@@ -41,7 +41,7 @@ Add the individual packages your contract uses to `Scarb.toml`. For the ERC20 ex
 
 ```toml
 [dependencies]
-openzeppelin_token = "4.0.1"
+openzeppelin_token = "4.1.0"
 ```
 
 Build the project to download it:

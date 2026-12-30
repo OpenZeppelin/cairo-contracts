@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (account/src/falcon_512/ntt/engine.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (account/src/falcon_512/ntt/engine.cairo)
 
 //! Iterative NTT engine with `felt252` lazy reduction.
 //!

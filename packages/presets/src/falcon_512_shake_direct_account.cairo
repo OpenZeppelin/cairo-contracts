@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1
+// OpenZeppelin Contracts for Cairo v4.1.0
 // (presets/src/falcon_512_shake_direct_account.cairo)
 
 /// # Falcon512ShakeDirectAccount Preset

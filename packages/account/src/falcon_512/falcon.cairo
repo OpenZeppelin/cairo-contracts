@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (account/src/falcon_512/falcon.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (account/src/falcon_512/falcon.cairo)
 
 //! Falcon-512 signature verification.
 //!

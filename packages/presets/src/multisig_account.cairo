@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (presets/src/multisig_account.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (presets/src/multisig_account.cairo)
 
 /// # MultisigAccount Preset
 ///

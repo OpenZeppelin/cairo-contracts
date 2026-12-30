@@ -12,6 +12,13 @@
 /// WARNING: Upgrades must preserve the Falcon key layout and encoding. The hint Falcon preset
 /// shares this layout; Standard and Eth account presets require an explicit storage migration.
 /// Class replacement alone can leave the account unable to validate transactions.
+///
+/// Upgrading away from this class leaves `Falcon512Account_public_key` in storage. A later
+/// upgrade back to either Falcon preset restores that key's sole control without another
+/// acceptance signature, unless `set_public_key` follows `upgrade` in the same multicall.
+/// Migrating from `AccountUpgradeable` or `EthAccountUpgradeable` likewise leaves the previous
+/// public key in storage, where an upgrade back to that class makes it active again. Review the
+/// stored key before authorizing an upgrade back.
 #[starknet::contract(account)]
 pub mod Falcon512ShakeDirectAccountUpgradeable {
     use openzeppelin_account::extensions::SRC9Component;

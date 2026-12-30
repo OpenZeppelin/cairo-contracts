@@ -1,6 +1,6 @@
 # deployment
 
-<a href='https://github.com/OpenZeppelin/cairo-contracts/blob/f65c1184eaa3454392aadee8939167ab4cd3a097/packages/testing/src/lib.cairo#L3-L3'> [source code] </a>
+<a href='https://github.com/OpenZeppelin/cairo-contracts/blob/be2a47cab206258dfe32167fa1ad1620c305c5aa/packages/testing/src/lib.cairo#L3-L3'> [source code] </a>
 
 Fully qualified path: [openzeppelin_testing](./openzeppelin_testing.md)::[deployment](./openzeppelin_testing-deployment.md)
 

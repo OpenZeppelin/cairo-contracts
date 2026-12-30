@@ -1,6 +1,6 @@
 # EventSpyExt
 
-<a href='https://github.com/OpenZeppelin/cairo-contracts/blob/f65c1184eaa3454392aadee8939167ab4cd3a097/packages/testing/src/events.cairo#L19-L91'> [source code] </a>
+<a href='https://github.com/OpenZeppelin/cairo-contracts/blob/be2a47cab206258dfe32167fa1ad1620c305c5aa/packages/testing/src/events.cairo#L19-L91'> [source code] </a>
 
 Fully qualified path: [openzeppelin_testing](./openzeppelin_testing.md)::[events](./openzeppelin_testing-events.md)::[EventSpyExt](./openzeppelin_testing-events-EventSpyExt.md)
 
@@ -21,7 +21,7 @@ Ensures that `from_address` has emitted only the `expected_event` and no additio
 
 Fully qualified path: [openzeppelin_testing](./openzeppelin_testing.md)::[events](./openzeppelin_testing-events.md)::[EventSpyExt](./openzeppelin_testing-events-EventSpyExt.md)::[assert_only_event](./openzeppelin_testing-events-EventSpyExt.md#assert_only_event)
 
-<pre><code class="language-cairo">fn assert_only_event&lt;T, +starknet::Event&lt;T&gt;, +Drop&lt;T&gt;&gt;(
+<pre><code class="language-cairo">fn assert_only_event&lt;T, +Event&lt;T&gt;, +Drop&lt;T&gt;&gt;(
     ref self: <a href="openzeppelin_testing-events-EventSpyQueue.html">EventSpyQueue</a>, from_address: ContractAddress, expected_event: T,
 )</code></pre>
 
@@ -35,7 +35,7 @@ that events must be asserted in the order that they're emitted.
 
 Fully qualified path: [openzeppelin_testing](./openzeppelin_testing.md)::[events](./openzeppelin_testing-events.md)::[EventSpyExt](./openzeppelin_testing-events-EventSpyExt.md)::[assert_emitted_single](./openzeppelin_testing-events-EventSpyExt.md#assert_emitted_single)
 
-<pre><code class="language-cairo">fn assert_emitted_single&lt;T, +starknet::Event&lt;T&gt;, +Drop&lt;T&gt;&gt;(
+<pre><code class="language-cairo">fn assert_emitted_single&lt;T, +Event&lt;T&gt;, +Drop&lt;T&gt;&gt;(
     ref self: <a href="openzeppelin_testing-events-EventSpyQueue.html">EventSpyQueue</a>, from_address: ContractAddress, expected_event: T,
 )</code></pre>
 

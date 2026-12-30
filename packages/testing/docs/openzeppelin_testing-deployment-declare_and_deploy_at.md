@@ -1,6 +1,6 @@
 # declare_and_deploy_at
 
-<a href='https://github.com/OpenZeppelin/cairo-contracts/blob/f65c1184eaa3454392aadee8939167ab4cd3a097/packages/testing/src/deployment.cairo#L57-L62'> [source code] </a>
+<a href='https://github.com/OpenZeppelin/cairo-contracts/blob/be2a47cab206258dfe32167fa1ad1620c305c5aa/packages/testing/src/deployment.cairo#L57-L62'> [source code] </a>
 
 Combines the declaration of a class and the deployment of a contract at the given address
 into one function call.

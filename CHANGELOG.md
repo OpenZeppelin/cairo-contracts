@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 4.1.0 (2026-12-30)
+
 ### Added
 
 - `Falcon512AccountComponent`, `Falcon512SignatureVerifier`, `Falcon512ShakeVerifier`, and
@@ -38,7 +40,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - `TimelockControllerComponent::getRoleAdmin` delegates to `get_role_admin` instead of calling
-  itself recursively.
+  itself recursively (#1769).
 
 ## 4.0.1 (2026-08-26)
 

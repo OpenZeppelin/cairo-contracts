@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+## 4.1.0 (2026-12-30)
+
 ### Added
 
 - `Falcon512AccountComponent`, `Falcon512SignatureVerifier`, `Falcon512ShakeVerifier`, and
@@ -28,10 +30,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `IMultisigAccount`, `IMultisigDeployable`, and `MultisigAccountABI` interfaces (#1745)
 - `MultisigAccount` support in the `with_components` macro (#1745)
 
+### Changed
+
+- Bump Cairo and Scarb to 2.22.0 and Starknet Foundry to 0.65.0. All packages now require Cairo
+  2.22.0 or a later 2.x compiler. Contracts compile to Sierra 1.10.0, so declare them only on
+  networks that accept that Sierra version (#1806).
+- `openzeppelin_macros` requires Rust 1.95 or newer, as its Cairo 2.22.0 compiler crates do (#1806).
+
 ### Fixed
 
 - `TimelockControllerComponent::getRoleAdmin` delegates to `get_role_admin` instead of calling
-  itself recursively.
+  itself recursively (#1769).
 
 ## 4.0.1 (2026-08-26)
 

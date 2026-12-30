@@ -3,7 +3,7 @@ version = 1
 
 [[package]]
 name = "openzeppelin"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_access",
  "openzeppelin_account",
@@ -24,7 +24,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_access"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_interfaces",
  "openzeppelin_introspection",
@@ -37,7 +37,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_account"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_corelib_imports",
  "openzeppelin_interfaces",
@@ -50,11 +50,11 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_corelib_imports"
-version = "4.0.1"
+version = "4.1.0"
 
 [[package]]
 name = "openzeppelin_finance"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_access",
  "openzeppelin_interfaces",
@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_governance"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_access",
  "openzeppelin_interfaces",
@@ -81,14 +81,14 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_interfaces"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "snforge_std",
 ]
 
 [[package]]
 name = "openzeppelin_introspection"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_interfaces",
  "openzeppelin_test_common",
@@ -97,11 +97,11 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_macros"
-version = "4.0.1"
+version = "4.1.0"
 
 [[package]]
 name = "openzeppelin_merkle_tree"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_testing",
  "snforge_std",
@@ -109,7 +109,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_presets"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_access",
  "openzeppelin_account",
@@ -126,7 +126,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_security"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_interfaces",
  "openzeppelin_test_common",
@@ -137,7 +137,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_test_common"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_access",
  "openzeppelin_account",
@@ -156,14 +156,14 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_testing"
-version = "6.11.0"
+version = "6.12.0"
 dependencies = [
  "snforge_std",
 ]
 
 [[package]]
 name = "openzeppelin_token"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_access",
  "openzeppelin_interfaces",
@@ -176,7 +176,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_upgrades"
-version = "4.0.1"
+version = "4.1.0"
 dependencies = [
  "openzeppelin_test_common",
  "openzeppelin_testing",
@@ -185,7 +185,7 @@ dependencies = [
 
 [[package]]
 name = "openzeppelin_utils"
-version = "2.2.0"
+version = "2.3.0"
 dependencies = [
  "openzeppelin_interfaces",
  "openzeppelin_test_common",
@@ -195,15 +195,15 @@ dependencies = [
 
 [[package]]
 name = "snforge_scarb_plugin"
-version = "0.64.0"
+version = "0.65.0"
 source = "registry+https://scarbs.xyz/"
-checksum = "sha256:b6e330b8303add0d1a32e636e4e0d2b44a6b4ff5632bfe0ce66f136a701ae151"
+checksum = "sha256:1bee8ed34889c052841a3f159d642fc3932394ebbaaa5c38ef51c47f9a0328a8"
 
 [[package]]
 name = "snforge_std"
-version = "0.64.0"
+version = "0.65.0"
 source = "registry+https://scarbs.xyz/"
-checksum = "sha256:ea9ca83895fd0ae4b99c5cf93b384b8045dc0dca80a075ecef1ee9fdf5ffa6f5"
+checksum = "sha256:b37d86670e0713b710e67e647d6619d417690e26837ca11835a3ba9ecc2d0889"
 dependencies = [
  "snforge_scarb_plugin",
 ]

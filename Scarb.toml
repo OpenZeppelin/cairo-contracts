@@ -26,10 +26,9 @@ keywords.workspace = true
 edition.workspace = true
 
 [workspace.package]
-version = "4.0.1"
+version = "4.1.0"
 edition = "2024_07"
-cairo-version = "2.18.0"
-scarb-version = "2.18.0"
+cairo-version = "2.22.0"
 authors = ["OpenZeppelin Community <maintainers@openzeppelin.org>"]
 description = "OpenZeppelin Contracts written in Cairo for Starknet, a decentralized ZK Rollup"
 documentation = "https://docs.openzeppelin.com/contracts-cairo"
@@ -44,24 +43,24 @@ keywords = [
 ]
 
 [workspace.dependencies]
-assert_macros = "2.18.0"
-starknet = "2.18.0"
-snforge_std = "0.64.0"
+assert_macros = "2.22.0"
+starknet = "2.22.0"
+snforge_std = "0.65.0"
 
 [dependencies]
 starknet.workspace = true
-openzeppelin_access = { version = "4.0.1", path = "packages/access" }
-openzeppelin_account = { version = "4.0.1", path = "packages/account" }
-openzeppelin_finance = { version = "4.0.1", path = "packages/finance" }
-openzeppelin_interfaces = { version = "2.2.0", path = "packages/interfaces" }
-openzeppelin_governance = { version = "4.0.1", path = "packages/governance" }
-openzeppelin_introspection = { version = "4.0.1", path = "packages/introspection" }
-openzeppelin_merkle_tree = { version = "4.0.1", path = "packages/merkle_tree" }
-openzeppelin_presets = { version = "4.0.1", path = "packages/presets" }
-openzeppelin_security = { version = "4.0.1", path = "packages/security" }
-openzeppelin_token = { version = "4.0.1", path = "packages/token" }
-openzeppelin_upgrades = { version = "4.0.1", path = "packages/upgrades" }
-openzeppelin_utils = { version = "2.2.0", path = "packages/utils" }
+openzeppelin_access = { version = "4.1.0", path = "packages/access" }
+openzeppelin_account = { version = "4.1.0", path = "packages/account" }
+openzeppelin_finance = { version = "4.1.0", path = "packages/finance" }
+openzeppelin_interfaces = { version = "2.3.0", path = "packages/interfaces" }
+openzeppelin_governance = { version = "4.1.0", path = "packages/governance" }
+openzeppelin_introspection = { version = "4.1.0", path = "packages/introspection" }
+openzeppelin_merkle_tree = { version = "4.1.0", path = "packages/merkle_tree" }
+openzeppelin_presets = { version = "4.1.0", path = "packages/presets" }
+openzeppelin_security = { version = "4.1.0", path = "packages/security" }
+openzeppelin_token = { version = "4.1.0", path = "packages/token" }
+openzeppelin_upgrades = { version = "4.1.0", path = "packages/upgrades" }
+openzeppelin_utils = { version = "2.3.0", path = "packages/utils" }
 
 [dev-dependencies]
 snforge_std.workspace = true
@@ -71,9 +70,11 @@ openzeppelin_testing = { path = "packages/testing" }
 [lib]
 
 [[target.starknet-contract]]
-allowed-libfuncs-list.name = "experimental"
 sierra = true
 casm = false
+
+[workspace.tool.openzeppelin]
+scarb-version = "2.22.0"
 
 [workspace.tool.fmt]
 sort-module-level-items = true

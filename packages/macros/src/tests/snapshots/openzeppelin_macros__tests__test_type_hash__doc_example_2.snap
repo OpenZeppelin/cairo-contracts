@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_type_hash.rs
+assertion_line: 768
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -19,12 +19,11 @@ pub struct MyStruct {
 }
 pub fn __MY_STRUCT_encoded_type() {
     println!(
-        "\"My Struct\"(\"Simple Felt\":\"felt\",\"Class Hash\":\"ClassHash\",\"Target Token\":\"ContractAddress\",\"Timestamp\":\"timestamp\",\"Selector\":\"selector\")",
+        "\"My Struct\"(\"Simple Felt\":\"felt\",\"Class Hash\":\"ClassHash\",\"Target Token\":\"ContractAddress\",\"Timestamp\":\"timestamp\",\"Selector\":\"selector\")"
     );
 }
 pub const MY_STRUCT_TYPE_HASH: felt252 =
     0x522e0c3dc5e13b0978f4645760a436b1e119fd335842523fee8fbae6057b8c;
-
 
 
 Diagnostics:

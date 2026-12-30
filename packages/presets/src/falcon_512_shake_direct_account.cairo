@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1
+// OpenZeppelin Contracts for Cairo v4.1.0
 // (presets/src/falcon_512_shake_direct_account.cairo)
 
 /// # Falcon512ShakeDirectAccount Preset
@@ -12,6 +12,13 @@
 /// WARNING: Upgrades must preserve the Falcon key layout and encoding. The hint Falcon preset
 /// shares this layout; Standard and Eth account presets require an explicit storage migration.
 /// Class replacement alone can leave the account unable to validate transactions.
+///
+/// Upgrading away from this class leaves `Falcon512Account_public_key` in storage. A later
+/// upgrade back to either Falcon preset restores that key's sole control without another
+/// acceptance signature, unless `set_public_key` follows `upgrade` in the same multicall.
+/// Migrating from `AccountUpgradeable` or `EthAccountUpgradeable` likewise leaves the previous
+/// public key in storage, where an upgrade back to that class makes it active again. Review the
+/// stored key before authorizing an upgrade back.
 #[starknet::contract(account)]
 pub mod Falcon512ShakeDirectAccountUpgradeable {
     use openzeppelin_account::extensions::SRC9Component;
@@ -70,6 +77,8 @@ pub mod Falcon512ShakeDirectAccountUpgradeable {
 
     /// Initializes the account with a nonzero, canonical 29-felt NTT-domain Falcon-512 public key.
     /// Transform coefficient-domain keys before packing and verify key usability before deployment.
+    /// The constructor checks only the key encoding; generate the key with a conforming Falcon-512
+    /// key-generation implementation.
     #[constructor]
     pub fn constructor(ref self: ContractState, public_key: Array<felt252>) {
         self.account.initializer::<Falcon512ShakeDirectVerifier>(public_key);

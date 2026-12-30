@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1
+// OpenZeppelin Contracts for Cairo v4.1.0
 // (account/src/multisig_account/multisig_account.cairo)
 
 /// # MultisigAccount Component
@@ -10,6 +10,19 @@
 /// `(r, s)` pair signs the same message hash. The encoding matches the Serde layout of a
 /// version felt followed by an array of signer records, so clients can build it with standard
 /// calldata serialization.
+///
+/// Signature validation does not bind a signature to one hash. Verification reduces the hash
+/// modulo the curve order and identifies each public key only by its x-coordinate, so a signature
+/// for `hash` also validates every `felt252` congruent to `hash` or to `-hash` modulo the curve
+/// order. A zero hash validates without any signer's private key. Pass only hashes produced by a
+/// collision-resistant hash function, such as transaction hashes or SNIP-12 message hashes, and
+/// never validate a raw value chosen by another party.
+///
+/// Valid signatures are malleable and not unique. A record with `0 < s < n`, where `n` is the
+/// curve order, also verifies with `s` replaced by `n - s`, and anyone holding more records than
+/// the quorum can assemble a different valid signature from a subset of them. Never use signature
+/// bytes as an identifier or replay key; base replay protection on the signed hash or a nonce
+/// instead.
 ///
 /// Signer and quorum updates are authorized through account self-calls, allowing the current
 /// signer quorum to manage the account configuration.
@@ -127,7 +140,11 @@ pub mod MultisigAccountComponent {
             self.validate_transaction()
         }
 
-        /// Verifies a signer quorum for `hash`.
+        /// Verifies a signer quorum for `hash`, which must come from a collision-resistant hash
+        /// function.
+        ///
+        /// Valid signatures are not unique, so callers must not use them as identifiers. See the
+        /// component documentation.
         fn is_valid_signature(
             self: @ComponentState<TContractState>, hash: felt252, signature: Array<felt252>,
         ) -> felt252 {

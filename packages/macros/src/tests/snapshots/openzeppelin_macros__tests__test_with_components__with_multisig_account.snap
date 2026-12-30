@@ -1,5 +1,6 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 58
 expression: result
 ---
 TokenStream:
@@ -18,7 +19,7 @@ pub mod MyContract {
     use openzeppelin_account::MultisigAccountComponent;
 
     component!(
-        path: MultisigAccountComponent, storage: multisig_account, event: MultisigAccountEvent,
+        path: MultisigAccountComponent, storage: multisig_account, event: MultisigAccountEvent
     );
 
     impl MultisigAccountInternalImpl = MultisigAccountComponent::InternalImpl<ContractState>;

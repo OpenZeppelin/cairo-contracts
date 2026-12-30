@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT
-// OpenZeppelin Contracts for Cairo v4.0.1 (utils/src/deployments.cairo)
+// OpenZeppelin Contracts for Cairo v4.1.0 (utils/src/deployments.cairo)
 
 use core::hash::{HashStateExTrait, HashStateTrait};
 use core::num::traits::Zero;
@@ -16,8 +16,8 @@ pub const CONTRACT_ADDRESS_PREFIX: felt252 = 'STARKNET_CONTRACT_ADDRESS';
 /// `deployer_address` should be the zero address if the deployment is origin-independent (deployed
 /// from zero).
 ///
-/// For more information, see
-/// https://docs.starknet.io/architecture-and-concepts/smart-contracts/contract-address/
+/// For the reference implementation, see
+/// https://github.com/starkware-libs/sequencer/blob/APOLLO-0.14.4-RC.13/crates/starknet_api/src/core.rs#L324
 pub fn calculate_contract_address_from_deploy_syscall(
     salt: felt252,
     class_hash: ClassHash,

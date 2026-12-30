@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 1548
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -28,7 +28,7 @@ pub mod MyContract {
     component!(
         path: TimelockControllerComponent,
         storage: timelock_controller,
-        event: TimelockControllerEvent,
+        event: TimelockControllerEvent
     );
 
     impl TimelockControllerInternalImpl = TimelockControllerComponent::InternalImpl<ContractState>;

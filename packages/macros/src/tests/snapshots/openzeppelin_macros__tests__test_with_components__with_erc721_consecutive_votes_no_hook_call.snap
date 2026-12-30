@@ -1,5 +1,6 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 1922
 expression: result
 ---
 TokenStream:
@@ -37,9 +38,7 @@ pub mod MyToken {
     use openzeppelin_utils::nonces::NoncesComponent;
 
     component!(
-        path: ERC721ConsecutiveComponent,
-        storage: erc721_consecutive,
-        event: ERC721ConsecutiveEvent,
+        path: ERC721ConsecutiveComponent, storage: erc721_consecutive, event: ERC721ConsecutiveEvent
     );
     component!(path: VotesComponent, storage: votes, event: VotesEvent);
     component!(path: NoncesComponent, storage: nonces, event: NoncesEvent);

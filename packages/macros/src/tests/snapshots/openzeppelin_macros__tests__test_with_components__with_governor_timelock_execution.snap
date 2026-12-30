@@ -1,7 +1,7 @@
 ---
 source: src/tests/test_with_components.rs
+assertion_line: 2501
 expression: result
-snapshot_kind: text
 ---
 TokenStream:
 
@@ -22,7 +22,7 @@ pub mod MyContract {
     component!(
         path: GovernorTimelockExecutionComponent,
         storage: governor_timelock_execution,
-        event: GovernorTimelockExecutionEvent,
+        event: GovernorTimelockExecutionEvent
     );
 
     impl GovernorTimelockExecutionInternalImpl =
